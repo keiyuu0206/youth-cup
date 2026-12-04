@@ -1176,10 +1176,10 @@ async function tournamentView(root, id, navigate) {
           })),
           // TMの試合ごとの相手（決まっていれば登録する）
           ...(ro() ? [] : all.filter((m) => tmSide(m, cat)).sort((a, b) => absMin(cfg, a) - absMin(cfg, b)).map((m) => {
-            const real = m.forfeit === 'home' ? 'home' : 'away';
+            const real = tmSide(m, cat) === 'home' ? 'away' : 'home';
             const opp = (cat.tm_opp || {})[m.id];
             return h('div', { class: 'dash-kv dash-tm' },
-              h('span', null, h('small', null, `TM　${toHHMM(m.start_min)}　${courtName(cfg, m.court)}`), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
+              h('span', null, h('small', null, `TM　${toHHMM(m.start_min)}　${courtName(cfg, m.court)}${m.stage === 'knockout' ? `　${m.label}` : ''}`), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
               h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openTmOpponent(cat, m, nm(m, real), opp) }, opp ? '相手を変更' : '相手を登録'));
           }))),
         card('得点の状況',

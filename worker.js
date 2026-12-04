@@ -1782,7 +1782,9 @@ route('POST', '/api/admin/matches/:id/tm-opponent', async ({ req, db, params, us
   const b = await body(req);
   const settings = readSettings(t);
   const tm = tmOf(settings, c.id);
-  if (!m.forfeit || !tm.includes(m.forfeit === 'home' ? m.away_team_id : m.home_team_id)) fail(400, 'トレーニングマッチの試合ではありません');
+  // 予選の不戦勝の試合、または棄権チームが入る（入る予定の）トーナメントの試合
+  const ok = (m.forfeit && tm.includes(m.forfeit === 'home' ? m.away_team_id : m.home_team_id)) || (m.stage === 'knockout' && tm.length && (m.status !== 'confirmed' || m.forfeit));
+  if (!ok) fail(400, 'トレーニングマッチの試合ではありません');
   const name = String(b.name || '').trim().slice(0, 60);
   const opp = { ...(settings.tmOpp || {}) };
   if (name) opp[m.id] = name; else delete opp[m.id];

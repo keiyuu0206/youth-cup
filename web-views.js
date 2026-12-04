@@ -60,11 +60,48 @@ export const TM_NAME = 'トレーニングマッチ';
 // 棄権したチーム（一覧・順位表・試合に「棄権」と出す）
 export const isWithdrawn = (cat, id) => !!id && ((cat && cat.withdrawn_teams) || []).includes(id);
 const wdBadge = () => h('span', { class: 'wd-badge' }, '棄権');
+// 棄権チームはどの試合も不戦敗なので、組の最下位から入るトーナメントの枠と、そこから負けて進む枠は前もって決まる。
+// まだチームが入っていない枠も先回りしてTMにする（試合ID → 棄権チームの側）
+const tmProjCache = new WeakMap();
+function tmProjection(cat) {
+  if (tmProjCache.has(cat)) return tmProjCache.get(cat);
+  const out = new Map();
+  const list = (cat && cat.tm_teams) || [];
+  if (list.length) {
+    const teams = cat.teams || [];
+    const ko = (cat.matches || []).filter((m) => m.stage === 'knockout' && (m.status !== 'confirmed' || m.forfeit));
+    for (const W of list) {
+      const t = teams.find((x) => x.id === W);
+      const g = t && t.group_label;
+      const size = g ? teams.filter((x) => x.group_label === g).length : 0;
+      const has = new Set(); // Wが入る（入る予定の）試合の code
+      for (let pass = 0, changed = true; changed && pass < 20; pass++) {
+        changed = false;
+        for (const m of ko) {
+          for (const side of ['home', 'away']) {
+            if (out.get(m.id) === side) continue;
+            const id = side === 'home' ? m.home_team_id : m.away_team_id;
+            const r = side === 'home' ? m.home_ref : m.away_ref;
+            const hit = id ? id === W
+              : !!r && ((r.t === 'grp' && g && r.g === g && Number(r.r) === size) || (r.t === 'lose' && has.has(r.m)));
+            if (hit && !out.has(m.id)) { out.set(m.id, side); if (m.code) has.add(m.code); changed = true; }
+          }
+        }
+      }
+    }
+  }
+  tmProjCache.set(cat, out);
+  return out;
+}
 export function tmSide(m, cat) {
   const list = (cat && cat.tm_teams) || [];
-  if (!list.length || !m.forfeit) return null;
-  const loser = m.forfeit === 'home' ? 'away' : 'home';
-  return list.includes(loser === 'home' ? m.home_team_id : m.away_team_id) ? loser : null;
+  if (!list.length) return null;
+  if (m.forfeit) {
+    const loser = m.forfeit === 'home' ? 'away' : 'home';
+    if (list.includes(loser === 'home' ? m.home_team_id : m.away_team_id)) return loser;
+  }
+  if (m.stage === 'knockout') return tmProjection(cat).get(m.id) || null;
+  return null;
 }
 export function sideInfo(m, side, cat, cache = {}) {
   const tm = cache.teams || teamMap(cat);
@@ -211,7 +248,7 @@ export function matchCard(m, cat, ctx) {
   // TMの試合：なぜ練習試合なのかを1行で添える
   const tmS = tmSide(m, cat);
   const tmNote = tmS ? (() => {
-    const gone = (cache.teams || teamMap(cat))[tmS === 'home' ? m.home_team_id : m.away_team_id];
+    const gone = (cache.teams || teamMap(cat))[(tmS === 'home' ? m.home_team_id : m.away_team_id) || (cat.tm_teams || [])[0]];
     return h('p', { class: 'mc-tm-note' }, `${gone ? gone.name : '対戦チーム'}の欠場のため、練習試合（トレーニングマッチ）を行います。結果は順位に入りません。`);
   })() : null;
   return h('article', { class: `mc${mineMatch ? ' is-mine' : ''}${tmS ? ' mc-tm' : ''}`, 'aria-label': `${m.label} ${sideInfo(m, 'home', cat, cache).text} 対 ${sideInfo(m, 'away', cat, cache).text}` },
@@ -485,7 +522,7 @@ export function bracketView(cat, ctx) {
     // TM（棄権で空いた試合）はスコアを出さず、勝ち上がる側（不戦勝）だけを勝ちとして見せる
     const tmS = tmSide(m, cat);
     const showScore = (m.status === 'confirmed' || (ctx.showProvisional && m.status === 'provisional')) && !tmS;
-    const w = tmS ? (tmS === 'home' ? 'away' : 'home') : showScore ? winnerSide(m) : null;
+    const w = tmS ? (m.forfeit ? (tmS === 'home' ? 'away' : 'home') : null) : showScore ? winnerSide(m) : null;
     const line = (side) => {
       const info = sideInfo(m, side, cat, cache);
       const sc = showScore ? (side === 'home' ? m.home_score : m.away_score) : '';
