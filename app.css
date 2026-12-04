@@ -2230,3 +2230,16 @@ body.v2 .outline-btn .ico { color: var(--v2-ink); }
   :root:not([data-theme="light"]) body.v2 .hero { background: var(--v2-card); border: 0; border-bottom: 1px solid var(--v2-line); }
   :root:not([data-theme="light"]) body.v2 .map-pill, :root:not([data-theme="light"]) body.v2 .state-pill { background: #1f2622; color: var(--v2-ink); }
 }
+/* v2 のヘッダー：黒で締める（四角いまま・飾りなし） */
+body.v2 .hero { background: #0B0D0C; color: #fff; border-bottom: 0; }
+body.v2 .hero-logo { box-shadow: none; }
+body.v2 .hero-meta, body.v2 .venue-link { color: rgba(255,255,255,.72); }
+body.v2 .map-pill { background: rgba(255,255,255,.12); color: #fff; }
+body.v2 .state-pill { background: rgba(255,255,255,.12); color: #fff; }
+body.v2 .state-pill.live { background: var(--v2-live); color: #fff; }
+body.v2 .outline-btn { background: transparent; border: 1px solid rgba(255,255,255,.22); color: #fff; }
+body.v2 .outline-btn .ico { color: var(--v2-lime); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.v2 .hero { background: #050606; border-bottom: 1px solid var(--v2-line); }
+  :root:not([data-theme="light"]) body.v2 .map-pill, :root:not([data-theme="light"]) body.v2 .state-pill { background: rgba(255,255,255,.12); color: #fff; }
+}
