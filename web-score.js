@@ -4,7 +4,7 @@
 import { api } from './web-api.js';
 import { openReportLink } from './web-report.js';
 import { openMatchPoster, openResultPoster, openStandingsPoster, openLogoPoster } from './web-poster.js';
-import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, stateBadge } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
 import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, absMin, crest, refBadge, setRefereeMode, isRankLeague, dayDate, matchLengthFor, standingsView, bracketView, finishedTeamsView } from './web-views.js';
 
 const STATUS = { published: '公開中', live: '開催中', finished: '終了' };
@@ -34,13 +34,14 @@ export async function scoreApp(root, me) {
     const tournaments = all.filter((t) => t.ready !== false);
     const drafts = all.filter((t) => t.ready === false);
     if (tournaments.length === 1 && !drafts.length && !st.listShown) return open(tournaments[0].id);
+    const dupOf = nameCounts(all);
     mount(root, header(), h('main', { class: 'wrap sc-main' },
       h('h2', { class: 'sc-title' }, '担当する大会'),
-      tournaments.length ? h('div', { class: 'tour-list' }, sortByState(tournaments).map((t) => tourCard(t, { onOpen: () => open(t.id),
+      tournaments.length ? h('div', { class: 'tour-list' }, sortByState(tournaments).map((t) => tourCard(t, { onOpen: () => open(t.id), dup: dupOf(t) > 1,
         extra: t.pending ? h('span', { class: 'sc-badge' }, `承認待ち ${t.pending}`) : null })))
         : h('p', { class: 'empty' }, '結果を入力できる大会はまだありません。担当する大会が公開されると、ここから開けます。'),
       drafts.length ? [h('h3', { class: 'sc-title', style: { marginTop: '18px', fontSize: '0.95rem' } }, '準備中の大会'),
-        h('div', { class: 'tour-list' }, drafts.map((t) => tourCard(t)))] : null));
+        h('div', { class: 'tour-list' }, drafts.map((t) => tourCard(t, { dup: dupOf(t) > 1 })))] : null));
   }
 
   // ---------- 大会の画面 ----------
@@ -91,14 +92,14 @@ export async function scoreApp(root, me) {
     const pendN = cat ? cat.matches.filter((m) => m.status === 'provisional').length : 0;
     mount(root, header(), h('main', { class: 'wrap sc-main' },
       h('div', { class: 'sc-thead' },
-        h('div', null, h('strong', null, t.name), h('span', { class: 'sc-state' }, stateBadge(t.status))),
+        h('div', null, catBadges(categories, { size: 'md', fallbackName: t.name }), h('strong', null, t.name), h('span', { class: 'sc-state' }, stateBadge(t.status))),
         h('div', { class: 'sc-thead-btns' },
           t.status !== 'draft' ? h('a', { class: 'sc-mini dark', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます（承認待ちの結果は、承認されると出ます）' }, '保護者の画面') : null,
           h('button', { class: 'sc-mini dark', type: 'button', onclick: () => { st.listShown = true; list(); } }, '大会を選ぶ'))),
       categories.length > 1 ? h('div', { class: 'chips' }, categories.map((c) => {
         const n = c.matches.filter((m) => m.status === 'provisional').length;
-        return h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(c.id === st.catId), onclick: () => { st.catId = c.id; draw(); } },
-          c.name, n ? h('span', { class: 'tag alert', style: { marginLeft: '6px' } }, n) : null);
+        return h('button', { class: 'chip-btn cat-chip', type: 'button', 'aria-pressed': String(c.id === st.catId), style: `--cat:${ageColor(c.name, categories.indexOf(c))}`, onclick: () => { st.catId = c.id; draw(); } },
+          h('i', { class: 'cat-dot' }), c.name, n ? h('span', { class: 'tag alert', style: { marginLeft: '6px' } }, n) : null);
       })) : null,
       h('div', { class: 'sc-tabs', role: 'tablist' },
         [pendN ? ['pending', `承認待ち（${pendN}）`] : null, ['all', '試合'],

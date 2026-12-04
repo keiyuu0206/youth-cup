@@ -476,20 +476,56 @@ export function periodLabel(t) {
   return formatDate(t.date);
 }
 // 大会運営者・スコア管理者の「担当の大会」のカード（ロゴ・状態・期間・会場）
-export function tourCard(t, { onOpen, extra } = {}) {
+// ---------- カテゴリの年代（U9・U10 など）：取り違えないように、年代ごとに決まった色の札で見せる ----------
+// 名前から読み取るだけ（データは変えない）。「Ｕ－１０」のような全角でも読める
+export function ageOf(name) {
+  const m = String(name || '').normalize('NFKC').match(/U\s*-?\s*(\d{1,2})(?!\d)/i);
+  return m ? `U${Number(m[1])}` : null;
+}
+const AGE_COLORS = { 6: '#475569', 7: '#0e7490', 8: '#4d7c0f', 9: '#c2410c', 10: '#1d4ed8', 11: '#7c3aed', 12: '#be185d', 13: '#0f766e', 14: '#a16207', 15: '#b91c1c' };
+const AGE_FALLBACK = ['#334155', '#0f766e', '#9a3412', '#6d28d9'];
+export function ageColor(name, i = 0) {
+  const a = ageOf(name);
+  return (a && AGE_COLORS[Number(a.slice(1))]) || AGE_FALLBACK[(i < 0 ? 0 : i) % AGE_FALLBACK.length];
+}
+// 札の文字：年代があれば「U10」、名前に続き（例：U10 A）があれば小さく添える。年代が無ければ名前そのもの
+function ageLabel(name) {
+  const a = ageOf(name);
+  if (!a) return [String(name || '').slice(0, 10)];
+  const rest = String(name).normalize('NFKC').replace(/U\s*-?\s*\d{1,2}/i, '').replace(/^[\s・\-_/／]+|[\s・\-_/／]+$/g, '');
+  return rest ? [a, h('small', null, rest.slice(0, 8))] : [a];
+}
+// カテゴリの札を並べる。cats が空なら、大会名に年代が入っていればそれを出す
+export function catBadges(cats, { size = 'md', fallbackName } = {}) {
+  let list = (cats || []).map((c) => (typeof c === 'string' ? c : c.name)).filter(Boolean);
+  if (!list.length && ageOf(fallbackName)) list = [ageOf(fallbackName)];
+  if (!list.length) return null;
+  return h('span', { class: `age-badges ${size}`, role: 'list', 'aria-label': `カテゴリ：${list.join('、')}` },
+    list.map((nm, i) => h('span', { class: 'age-badge', role: 'listitem', style: `--age:${ageColor(nm, i)}`, title: nm }, ageLabel(nm))));
+}
+// 同じ名前の大会が並ぶとき用：名前ごとの数
+export function nameCounts(list) {
+  const m = new Map();
+  for (const t of list || []) { const k = String(t.name || '').normalize('NFKC').replace(/\s+/g, ''); m.set(k, (m.get(k) || 0) + 1); }
+  return (t) => m.get(String(t.name || '').normalize('NFKC').replace(/\s+/g, '')) || 0;
+}
+
+export function tourCard(t, { onOpen, extra, dup } = {}) {
   const draft = t.ready === false;
   const body = [
     t.logo ? h('img', { class: 'tc-logo', src: t.logo, alt: '' }) : h('span', { class: 'tc-logo ph', 'aria-hidden': 'true' }, icon('trophy')),
     h('span', { class: 'tc-main' },
       h('span', { class: 'tc-top' }, stateBadge(t.status), extra || null),
+      catBadges(t.categories, { size: 'lg', fallbackName: t.name }),
       h('strong', { class: 'tc-name' }, t.name),
       h('span', { class: 'tc-meta' }, periodLabel(t)),
+      dup ? h('span', { class: 'tc-dup' }, '同じ名前の大会があります。カテゴリと日付で確かめてください') : null,
       t.venue ? h('span', { class: 'tc-meta' }, t.venue) : null,
       draft ? h('span', { class: 'tc-meta' }, '公開されると開けます') : null),
     draft ? null : h('span', { class: 'tc-go', 'aria-hidden': 'true' }, '›'),
   ];
-  return draft ? h('div', { class: `tour-card s-${t.status} is-draft`, 'aria-disabled': 'true' }, body)
-    : h('button', { class: `tour-card s-${t.status}`, type: 'button', onclick: onOpen }, body);
+  return draft ? h('div', { class: `tour-card s-${t.status} is-draft${dup ? ' is-dup' : ''}`, 'aria-disabled': 'true' }, body)
+    : h('button', { class: `tour-card s-${t.status}${dup ? ' is-dup' : ''}`, type: 'button', onclick: onOpen }, body);
 }
 
 // 会場の地図（Googleマップ）：住所があれば住所で、無ければ会場名で探す

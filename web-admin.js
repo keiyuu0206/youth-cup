@@ -4,7 +4,7 @@ import { openSnsChooser } from './web-poster.js';
 import { PREFS, parseLine, buildIndex, matchRow, teamName, splitSuffix, normKey, looseKey } from './web-teammaster.js';
 import { openPrintDialog, printParking, periodText as printPeriod } from './web-print.js';
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
-import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, ageOf, nameCounts } from './web-ui.js';
 import { openReportLink } from './web-report.js';
 import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView } from './web-views.js';
 
@@ -138,9 +138,7 @@ export function sharedBadge(x, onToggle) {
     h('input', { type: 'checkbox', checked: !!x.published, onchange: (e) => onToggle(e.target.checked) }), '地域管理者に公開');
 }
 
-// ---------- カテゴリの色（取り違え防止） ----------
-const CAT_COLORS = ['#0f7b4a', '#1d5fbf', '#c2410c', '#7c3aed', '#be185d', '#0e7490', '#a16207', '#4d7c0f'];
-const catColor = (i) => CAT_COLORS[(i < 0 ? 0 : i) % CAT_COLORS.length];
+// カテゴリの色（取り違え防止）は web-ui.js の ageColor：U9・U10 など年代ごとに決まった色
 
 // ---------- 大会のコピー ----------
 function openCopyDialog(t, navigate) {
@@ -372,9 +370,10 @@ async function operatorDesk(root, path, navigate) {
   try { list = (await api('GET', '/api/score/tournaments')).tournaments || []; } catch (e) { return mount(root, adminHeader('大会運営', navigate), h('p', { class: 'empty' }, e.message)); }
   const ready = list.filter((t) => t.ready !== false);
   if (ready.length === 1 && ready.length === list.length) return navigate(`/admin/t/${ready[0].id}`);
+  const dupOf = nameCounts(list);
   mount(root, adminHeader('大会運営', navigate), h('main', { class: 'wrap wide' },
     h('h2', { class: 'op-title' }, '担当の大会'),
-    list.length ? h('div', { class: 'tour-list' }, sortByState(list).map((t) => tourCard(t, { onOpen: () => navigate(`/admin/t/${t.id}`),
+    list.length ? h('div', { class: 'tour-list' }, sortByState(list).map((t) => tourCard(t, { onOpen: () => navigate(`/admin/t/${t.id}`), dup: dupOf(t) > 1,
       extra: t.pending ? h('span', { class: 'tag alert' }, `承認待ち ${t.pending}`) : null })))
       : h('p', { class: 'empty' }, '担当の大会がありません')));
 }
@@ -687,7 +686,9 @@ async function mastersView(root, navigate) {
 
 async function scorersView(root, navigate) {
   const [{ scorers }, { tournaments }] = await Promise.all([api('GET', '/api/admin/scorers'), api('GET', '/api/admin/tournaments')]);
-  const tName = Object.fromEntries(tournaments.map((t) => [t.id, t.name]));
+  // 担当の大会の名前には、カテゴリ（U9・U10など）と日付を添える（同じ名前の大会を取り違えないように）
+  const agesOf = (t) => (t.categories || []).map((c) => c.name);
+  const tName = Object.fromEntries(tournaments.map((t) => [t.id, `${agesOf(t).length ? `【${agesOf(t).join('・')}】` : ''}${t.name}${t.date ? `（${formatDate(t.date)}）` : ''}`]));
   const fmt = (iso) => (iso ? formatDate(iso.slice(0, 10)) : '未ログイン');
   const scopeText = (sc) => (sc.scope && sc.scope.length ? sc.scope.map((id) => tName[id] || (sc.scope_names || {})[id] || '（削除された大会）').join('、') : 'すべての大会');
   const reload = () => scorersView(root, navigate);
@@ -695,7 +696,7 @@ async function scorersView(root, navigate) {
     h('div', { class: 'small', style: { fontWeight: 700, color: 'var(--ink-2)' } }, '担当する大会（選ばなければ、すべての大会）'),
     tournaments.length ? h('div', { class: 'scope-list' }, tournaments.map((t) => h('label', { class: 'check' },
       h('input', { type: 'checkbox', checked: f.tournament_ids.includes(t.id), onchange: (e) => { f.tournament_ids = e.target.checked ? [...f.tournament_ids, t.id] : f.tournament_ids.filter((x) => x !== t.id); } }),
-      `${t.name}（${t.date ? formatDate(t.date) : '日付未定'}）`, t.status === 'draft' ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, '準備中：公開すると担当者の画面で開けます') : null))) : h('p', { class: 'muted small' }, '大会がまだありません'),
+      catBadges(t.categories, { size: 'md', fallbackName: t.name }), `${t.name}（${t.date ? formatDate(t.date) : '日付未定'}）`, t.status === 'draft' ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, '準備中：公開すると担当者の画面で開けます') : null))) : h('p', { class: 'muted small' }, '大会がまだありません'),
     f.others && f.others.length ? h('p', { class: 'muted small', style: { margin: '6px 0 0' } }, `ほかの管理者が割り当てた大会（そのまま残ります）：${f.others.join('、')}`) : null);
   const ROLE = { scorer: 'スコア管理者', operator: '大会運営者' };
   const ROLE_DESC = {
@@ -926,15 +927,16 @@ async function listView(root, navigate) {
   const catCard = (t, c) => {
     const pct = c.match_count ? Math.round((c.done_count / c.match_count) * 100) : 0;
     const step = !c.team_count ? 'チームを登録しましょう' : !c.match_count ? '組み分けと日程を作りましょう' : c.done_count === c.match_count ? 'すべての試合が確定' : `確定 ${c.done_count} / ${c.match_count} 試合`;
-    return h('button', { class: 'cat-card', type: 'button', onclick: () => openCategory(t, c) },
-      h('div', { class: 'cat-top' }, h('strong', null, c.name),
+    return h('button', { class: 'cat-card', type: 'button', style: `--age:${ageColor(c.name)}`, onclick: () => openCategory(t, c) },
+      h('div', { class: 'cat-top' }, ageOf(c.name) ? catBadges([c], { size: 'md' }) : h('strong', null, c.name),
         c.pending_count ? h('span', { class: 'tag alert' }, `仮登録 ${c.pending_count}`) : null),
       h('div', { class: 'cat-meta' }, `${c.team_count}チーム`, h('span', null, FORMAT_LABEL[c.format] || '')),
       c.match_count ? h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: { width: `${pct}%` } })) : null,
       h('div', { class: `cat-step${!c.team_count || !c.match_count ? ' todo' : ''}` }, step));
   };
 
-  const tCard = (t) => h('article', { class: `t-card s-${t.status}` },
+  const dupOf = nameCounts(all);
+  const tCard = (t) => h('article', { class: `t-card s-${t.status}${dupOf(t) > 1 ? ' is-dup' : ''}` },
     h('a', { class: 't-head', href: `/admin/t/${t.id}`, onclick: (e) => { e.preventDefault(); navigate(`/admin/t/${t.id}`); } },
       t.logo ? h('img', { class: 't-logo', src: t.logo, alt: '' }) : h('span', { class: 't-logo ph' }, icon('ball')),
       h('div', { class: 't-title' },
@@ -942,7 +944,9 @@ async function listView(root, navigate) {
           isSuperUser() || isViewer() ? h('span', { class: 'tag owner' }, ownerLabel(t)) : null,
           t.shared ? h('span', { class: 'tag shared' }, '共有（閲覧・コピーのみ）') : null,
           isSuperUser() && t.shared_with ? h('span', { class: 'tag shared' }, t.shared_with === 'all' ? '地域管理者に共有中（全員）' : `地域管理者に共有中（${t.shared_with.length}人）`) : null),
+        catBadges(t.categories, { size: 'lg', fallbackName: t.name }),
         h('h2', null, t.name),
+        dupOf(t) > 1 ? h('p', { class: 'tc-dup' }, '同じ名前の大会があります。カテゴリと日付で確かめてください') : null,
         h('div', { class: 't-meta' },
           t.date ? h('span', null, icon('calendar'), periodText(t)) : null,
           t.venue ? h('span', null, icon('pin'), t.venue) : null)),
@@ -1198,6 +1202,17 @@ async function tournamentView(root, id, navigate) {
     form();
   }
 
+  // どの大会・どのカテゴリを開いているかを、いつも上に大きく出す（同じ名前の大会の取り違え防止）
+  function identBar(t, cat) {
+    return h('div', { class: 'ident-bar', style: cat ? `--age:${ageColor(cat.name, data.categories.indexOf(cat))}` : null },
+      h('div', { class: 'ident-main' },
+        catBadges(data.categories, { size: 'lg', fallbackName: t.name }),
+        h('div', { class: 'ident-text' },
+          h('strong', null, t.name),
+          h('span', null, [periodText(t), t.venue].filter(Boolean).join('　'))),
+      cat && data.categories.length > 1 ? h('div', { class: 'ident-now' }, h('span', null, '表示中'), catBadges([cat], { size: 'lg' })) : null));
+  }
+
   // 大会の状況をひと目で：確定した試合・承認待ち・次の試合・予定との差（全カテゴリの合計）
   function statsStrip(t) {
     const all = data.categories.flatMap((c) => c.matches.map((m) => ({ m, c })));
@@ -1218,19 +1233,21 @@ async function tournamentView(root, id, navigate) {
 
   function render() {
     const t = data.tournament;
-    document.title = `${t.name} | 大会運営`;
+    const ages = data.categories.map((c) => c.name);
+    document.title = `${ages.length ? `【${ages.join('・')}】` : ''}${t.name} | 大会運営`;
     const cat = data.categories.find((c) => c.id === st.catId);
     const editable = (t.status === 'draft' || t.status === 'published') && !isLocked();
     mount(root,
-      adminHeader(t.name, navigate, true, t.status),
+      adminHeader([catBadges(data.categories, { size: 'sm', fallbackName: t.name }), t.name], navigate, true, t.status),
       h('main', { class: 'wrap wide', style: { marginTop: '16px' } },
         h('div', { class: 'admin-layout split' },
           foldAside(isOp() ? h('aside', { class: 'no-print' }, opPanel(t, cat), sharePanel(t), lostPanel()) : h('aside', { class: 'no-print' }, readOnly(infoPanel(t)), statusPanel(t), readOnly(refereePanel(t, cat)), sharePanel(t), isSuperUser() ? regionSharePanel(t) : null, outlinePanel(t), readOnly(lostPanel()), readOnly(parkingPanel(t)), readOnly(sponsorPanel()), backupPanel(t))),
           h('div', null,
+            identBar(t, cat),
             statsStrip(t),
             h('div', { class: 'row no-print' },
               h('div', { class: 'chips', style: { flex: 1 } },
-                data.categories.map((c, i) => h('button', { class: 'chip-btn cat-chip', type: 'button', 'aria-pressed': String(c.id === st.catId), style: `--cat:${catColor(i)}`,
+                data.categories.map((c, i) => h('button', { class: 'chip-btn cat-chip', type: 'button', 'aria-pressed': String(c.id === st.catId), style: `--cat:${ageColor(c.name, i)}`,
                   onclick: () => switchCategory(c) }, h('i', { class: 'cat-dot' }), c.name, h('small', null, `${c.teams.length}チーム`)))),
               isOp() ? null : h('button', { class: 'btn btn-sm', type: 'button', disabled: isLocked(), onclick: addCategory }, '＋ カテゴリを追加')),
             isOp() ? null : lockBanner(t),
@@ -1686,7 +1703,7 @@ async function tournamentView(root, id, navigate) {
     const idx = data.categories.findIndex((c) => c.id === cat.id);
     const FORMAT = { league: 'リーグ戦', knockout: 'トーナメント', league_knockout: 'リーグ戦＋トーナメント' };
     const markDirty = () => { if (st.sub === 'settings') st.dirty = cat.id; };
-    return h('div', { class: 'cat-scope', style: `--cat:${catColor(idx)}` },
+    return h('div', { class: 'cat-scope', style: `--cat:${ageColor(cat.name, idx)}` },
       h('div', { class: 'cat-bar no-print' },
         h('div', { class: 'cat-bar-head' },
           h('span', { class: 'cat-bar-name' }, cat.name),

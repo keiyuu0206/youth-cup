@@ -917,7 +917,10 @@ route('GET', '/api/score/tournaments', async ({ db, user }) => {
   const pend = list.length ? (await db.prepare(`SELECT c.tournament_id AS tid, COUNT(*) AS n FROM matches m JOIN categories c ON c.id = m.category_id
     WHERE m.status = 'provisional' GROUP BY c.tournament_id`).all()).results : [];
   const by = Object.fromEntries(pend.map((x) => [x.tid, x.n]));
-  return json({ tournaments: list.map(({ owner_id, ...t }) => ({ ...t, pending: by[t.id] || 0 })) });
+  // カテゴリ名（U9・U10など）も一覧に出して、同じ名前の大会を取り違えないようにする（読むだけ）
+  const cats = {};
+  if (list.length) for (const c of (await db.prepare('SELECT tournament_id, name FROM categories ORDER BY sort, created_at').all()).results) (cats[c.tournament_id] ||= []).push({ name: c.name });
+  return json({ tournaments: list.map(({ owner_id, ...t }) => ({ ...t, pending: by[t.id] || 0, categories: cats[t.id] || [] })) });
 }, 'score');
 
 // スコア管理者の画面用：大会の試合データ（関係者と同じく仮登録の結果も含む）

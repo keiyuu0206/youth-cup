@@ -2063,3 +2063,31 @@ a.outline-btn { text-decoration: none; color: #fff; }
 .rc-rubber { display: block; max-width: 70mm; max-height: 24mm; object-fit: contain; margin-left: auto; }
 .rc-issuer.with-stamp { align-items: center; }
 .rc-print.per-6 .rc-rubber { max-width: 55mm; max-height: 17mm; }
+
+/* ---------- カテゴリの年代の札（U9・U10 など）：取り違え防止 ---------- */
+.age-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.age-badge { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 10px; border-radius: 8px; background: var(--age, #334155); color: #fff; font-weight: 900; letter-spacing: 0.02em; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.age-badge small { font-size: 0.72em; font-weight: 700; opacity: 0.92; }
+.age-badges.md .age-badge { font-size: 0.95rem; }
+.age-badges.lg .age-badge { font-size: 1.15rem; padding: 3px 12px; border-radius: 10px; }
+.tc-dup { display: block; font-size: 0.78rem; font-weight: 700; color: #b45309; line-height: 1.5; }
+.tour-card.is-dup, .t-card.is-dup { border-color: #f59e0b; }
+.t-title .age-badges { margin-top: 6px; }
+.t-title .tc-dup { margin: 2px 0 0; }
+.tc-main .age-badges { margin: 2px 0; }
+.cat-card { position: relative; overflow: hidden; }
+.cat-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--age, transparent); }
+.cat-card .cat-top .age-badges.md .age-badge { font-size: 1.1rem; }
+.sc-thead .age-badges { margin-bottom: 2px; }
+/* 大会の画面の上：いま開いている大会とカテゴリ */
+.ident-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; margin-bottom: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--age, var(--line)); }
+.ident-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
+.ident-text { display: grid; min-width: 0; }
+.ident-text strong { font-size: 1.1rem; line-height: 1.35; overflow-wrap: anywhere; }
+.ident-text span { font-size: 0.82rem; color: var(--ink-2); }
+.ident-now { display: flex; align-items: center; gap: 8px; }
+.ident-now > span { font-size: 0.78rem; font-weight: 700; color: var(--ink-2); }
+@media print { .ident-bar { display: none; } }
+.scope-list .check .age-badges { margin-right: 6px; display: inline-flex; vertical-align: middle; }
+.age-badges.sm .age-badge { font-size: 0.8rem; padding: 1px 7px; border-radius: 6px; }
+.site-head h1 .age-badges { display: inline-flex; margin-right: 8px; vertical-align: 0.1em; flex-wrap: nowrap; }
