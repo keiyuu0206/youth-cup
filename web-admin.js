@@ -2054,7 +2054,7 @@ async function tournamentView(root, id, navigate) {
   // ===== 当日のチームの入れ替え：来られないチームの枠に、別のチームを入れる（日程・組み合わせ・結果はそのまま） =====
   // 前の名前・ロゴなどはサーバーに記録され、［元に戻す］で戻せる
   var swapMasters; // 入れ替えの候補（チームマスタ）。大会の画面を開いている間は使い回す
-  const swapOf = (tm) => [...((data && data.swaps) || [])].reverse().find((x) => x.team_id === tm.id) || null;
+  function swapOf(tm) { return [...((data && data.swaps) || [])].reverse().find((x) => x.team_id === tm.id) || null; }
   async function undoSwap(sw) {
     if (!(await confirmDialog('入れ替えを元に戻します', `「${sw.after.name}」を「${sw.before.name}」に戻します。日程・結果はそのままです。`, '元に戻す'))) return;
     if (await run(() => api('POST', `/api/admin/team-swaps/${sw.id}/undo`), `「${sw.before.name}」に戻しました`)) await reload();
