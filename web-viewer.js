@@ -33,6 +33,10 @@ function applyLook() {
   try { const q = new URLSearchParams(location.search).get('ui'); if (q === '1' || q === '2') store.set('viewer:ui', q); } catch { /* そのまま */ }
   const v2 = store.get('viewer:ui', '2') !== '1';
   document.body.classList.toggle('v2', v2);
+  // 保護者の画面はスマホがダークモードでも明るい表示に固定（屋外で見やすく、黒はヘッダーだけ）
+  const de = document.documentElement;
+  if (v2) { de.dataset.theme = 'light'; de.dataset.themeByViewer = '1'; de.style.colorScheme = 'light'; }
+  else if (de.dataset.themeByViewer) { delete de.dataset.theme; delete de.dataset.themeByViewer; de.style.colorScheme = ''; }
   // 画面の一番上（時計・電波の部分）の色：ヘッダーと同じ黒に
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', v2 ? '#0B0D0C' : '#0f7b4a');
