@@ -134,7 +134,8 @@ class Builder {
       return;
     }
     const round = mainName(size) || '1回戦';
-    const label = L(base === 1 ? round : `${base}〜${base + size - 1}位 ${round}`);
+    // 下位トーナメントでも大会全体の順位で名付ける（例：17位〜のトーナメントなら「21〜24位 準決勝」）
+    const label = L(base === 1 ? round : `${offset + base}〜${offset + base + size - 1}位 ${round}`);
     const winners = [];
     const losers = [];
     for (let i = 0; i < size; i += 2) {

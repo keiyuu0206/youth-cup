@@ -345,6 +345,26 @@ function placeLabel(r) {
   if (r.place_w > 1 && /決勝$/.test(r.label) && !/準決勝$|準々決勝$/.test(r.label)) return `${r.label}（${r.place_w}位決定戦）`;
   return r.label;
 }
+// 以前に作った日程では、下位トーナメントの「5〜8位 準決勝」がトーナメントの中の順位で名付けられている。
+// 勝者が進む先の順位決定戦（place_w）から大会全体の順位を求めて、表示だけ「21〜24位 準決勝」に直す（データは書き換えない）
+function rangeLabels(matches) {
+  const byRef = {};
+  for (const m of matches) for (const r of [m.home_ref, m.away_ref]) if (r && r.m && (r.t === 'win' || r.t === 'lose')) (byRef[r.m] = byRef[r.m] || []).push(m);
+  const minPlace = (code, seen = new Set()) => {
+    if (seen.has(code)) return Infinity; seen.add(code);
+    let best = Infinity;
+    for (const n of byRef[code] || []) best = Math.min(best, n.place_w ?? Infinity, n.code ? minPlace(n.code, seen) : Infinity);
+    return best;
+  };
+  return matches.map((m) => {
+    if (m.stage !== 'knockout' || !m.code || typeof m.label !== 'string') return m;
+    const k = m.label.match(/(\d+)〜(\d+)位 /);
+    if (!k) return m;
+    const top = minPlace(m.code);
+    if (!Number.isFinite(top) || top === Number(k[1])) return m;
+    return { ...m, label: m.label.replace(k[0], `${top}〜${top + Number(k[2]) - Number(k[1])}位 `) };
+  });
+}
 function parseMatch(r) {
   return { ...r, label: placeLabel(r), home_ref: r.home_ref ? JSON.parse(r.home_ref) : null, away_ref: r.away_ref ? JSON.parse(r.away_ref) : null };
 }
@@ -397,7 +417,7 @@ async function loadCategoryData(db, cid) {
     db.prepare('SELECT * FROM teams WHERE category_id = ? ORDER BY sort, name').bind(cid).all(),
     db.prepare('SELECT * FROM matches WHERE category_id = ? ORDER BY start_min, court').bind(cid).all(),
   ]);
-  return { teams: teams.results, matches: matches.results.map(parseMatch) };
+  return { teams: teams.results, matches: rangeLabels(matches.results.map(parseMatch)) };
 }
 
 // 都道府県の表示：大会の設定で「出さない」にしていなければ、チーム名のあとに（静岡）のように付ける。
@@ -623,7 +643,7 @@ async function publicPayload(db, t, level) {
         config: stripConfig(c.config),
         teams: c.teams.map(({ id, name, base_name, short_name, logo, group_label, master_id }) => ({ id, name, base_name, short_name, logo: t.show_logo ? logoUrl('team', id, logo) : null, group_label, master_id: master_id || null })),
         matches: c.matches.map((m) => maskMatch(m, 'public')),
-        tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches),
+        tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches), withdrawn_teams: withdrawnOf(settings, c.id),
       })),
     };
   }
@@ -638,7 +658,7 @@ async function publicPayload(db, t, level) {
       config: stripConfig(c.config),
       teams: c.teams.map(({ id, name, short_name, logo, group_label }) => ({ id, name, short_name, logo: t.show_logo ? logoUrl('team', id, logo) : null, group_label })),
       matches: c.matches.map((m) => maskMatch(m, level)),
-      tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches),
+      tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches), withdrawn_teams: withdrawnOf(settings, c.id),
     })),
   };
 }
@@ -1065,7 +1085,7 @@ route('GET', '/api/admin/tournaments/:id', async ({ db, params, url, user }) => 
   const out = cats.map((c) => {
     const len = matchLength(c.config);
     const names = Object.fromEntries(c.teams.map((x) => [x.id, x.name]));
-    return { ...c, warnings: scheduleWarnings(c.config, c.matches, (id) => names[id] || '未定'), matchLength: len, tm_teams: tmOf(readSettings(t), c.id), tm_opp: tmOppOf(readSettings(t), c.matches) };
+    return { ...c, warnings: scheduleWarnings(c.config, c.matches, (id) => names[id] || '未定'), matchLength: len, tm_teams: tmOf(readSettings(t), c.id), tm_opp: tmOppOf(readSettings(t), c.matches), withdrawn_teams: withdrawnOf(readSettings(t), c.id) };
   });
   const sponsors = await listSponsors(db, t.id, true);
   const settings = readSettings(t);

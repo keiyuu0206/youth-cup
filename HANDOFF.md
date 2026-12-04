@@ -250,3 +250,6 @@
 - settings.tm[categoryId] = [teamId]。各カテゴリの出力に tm_teams を付ける（公開・関係者・管理）。web-views.js の tmSide / sideInfo / statusOf で表示を切り替えるので、PDF・SNS画像なども sideInfo 経由で同じ表示になる。
 - POST /api/admin/categories/:cid/tm（teamId, on）。棄権の取り消し（↶ 1つ前に戻す）で TM の記録も外す。
 - TMの相手：ダッシュボードの「試合の進み具合」にTMの試合が並び、［相手を登録／相手を変更］で大会のチームから選ぶか名前を入れる。settings.tmOpp[matchId] = 名前、カテゴリの出力に tm_opp。POST /api/admin/matches/:id/tm-opponent（name、空で「相手は当日調整」に戻す）。表示だけで順位には入らない。
+- 下位トーナメントの「5〜8位 準決勝」は大会全体の順位で名付ける（bracket.js：offset を足す）。以前の日程は worker.js の rangeLabels で、勝者の進む先の place_w から求めて表示だけ直す。
+- 棄権チームには赤い「棄権」の印（順位表・チーム一覧・試合カード）。カテゴリの出力に withdrawn_teams。
+- トーナメント表のTMは「TM」の印、スコアなし、勝ち上がる側を勝ちとして表示。順位決定戦のTMは、棄権チームがその試合に入った時点（組の試合がすべて確定したとき、またはその前の試合が終わったとき）に自動で出る。

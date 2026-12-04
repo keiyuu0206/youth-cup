@@ -57,6 +57,9 @@ export function refText(ref, byCode) {
 
 // 棄権したチームの空いた試合を「トレーニングマッチ」として表示する（順位は不戦勝のまま）
 export const TM_NAME = 'トレーニングマッチ';
+// 棄権したチーム（一覧・順位表・試合に「棄権」と出す）
+export const isWithdrawn = (cat, id) => !!id && ((cat && cat.withdrawn_teams) || []).includes(id);
+const wdBadge = () => h('span', { class: 'wd-badge' }, '棄権');
 export function tmSide(m, cat) {
   const list = (cat && cat.tm_teams) || [];
   if (!list.length || !m.forfeit) return null;
@@ -197,7 +200,7 @@ export function matchCard(m, cat, ctx) {
     const cls = w ? (w === side ? 'win' : 'lose') : '';
     return h('div', { class: `mc-row ${cls}` },
       crest(info.team, 28),
-      h('span', { class: `mc-name${info.placeholder ? ' ph' : ''}` }, info.text, refBadge(cat, m, side), id && id === ctx.myTeam ? icon('star') : null),
+      h('span', { class: `mc-name${info.placeholder ? ' ph' : ''}` }, info.text, !info.tm && isWithdrawn(cat, id) ? wdBadge() : null, refBadge(cat, m, side), id && id === ctx.myTeam ? icon('star') : null),
       h('span', { class: 'mc-score' }, score ?? '', pk != null ? h('small', null, `PK${pk}`) : null));
   };
 
@@ -331,7 +334,7 @@ export function standingsView(cat, ctx) {
         // まだどのチームも試合をしていないときは、順位を「–」にする（全チーム1位に見えないように）
         h('tbody', null, st.rows.map((r) => h('tr', { class: `${r.teamId === ctx.myTeam ? 'mine' : ''} ${r.rank <= advance && st.rows.some((x) => x.p > 0) ? 'advance' : ''}` },
           h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, st.rows.some((x) => x.p > 0) ? r.rank : '–')),
-          h('td', { class: 'team' }, h('div', { class: 'st-team' }, crest(tm[r.teamId], 22), h('span', null, tm[r.teamId] ? (tm[r.teamId].short_name || tm[r.teamId].name) : '-'),
+          h('td', { class: 'team' }, h('div', { class: 'st-team' }, crest(tm[r.teamId], 22), h('span', null, tm[r.teamId] ? (tm[r.teamId].short_name || tm[r.teamId].name) : '-'), isWithdrawn(cat, r.teamId) ? wdBadge() : null,
             r.tied && st.complete ? h('span', { class: 'tie-mark' }, `${manualLabel(cat.config)}待ち`) : null,
             r.lottery ? h('span', { class: 'tie-mark' }, manualLabel(cat.config)) : null)),
           h('td', null, r.p), h('td', null, r.w), h('td', null, r.d), h('td', null, r.l),
@@ -399,7 +402,7 @@ function rankLeagueCard(cat, name, st, ctx, tm) {
       h('tbody', null, st.rows.map((r) => h('tr', { class: r.teamId === ctx.myTeam ? 'mine' : '' },
         // 全体の順位は順位の数字の下に小さく（横幅を取らない）
         h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, r.rank), st.complete && !r.tied ? h('span', { class: 'rank-all' }, `全体${(st.offset || 0) + r.rank}位`) : null),
-        h('td', { class: 'team' }, h('div', { class: 'st-team' }, crest(tm[r.teamId], 22), h('span', null, tm[r.teamId] ? (tm[r.teamId].short_name || tm[r.teamId].name) : '-'),
+        h('td', { class: 'team' }, h('div', { class: 'st-team' }, crest(tm[r.teamId], 22), h('span', null, tm[r.teamId] ? (tm[r.teamId].short_name || tm[r.teamId].name) : '-'), isWithdrawn(cat, r.teamId) ? wdBadge() : null,
           r.tied && st.complete ? h('span', { class: 'tie-mark' }, `${manualLabel(cat.config)}待ち`) : null,
           r.lottery ? h('span', { class: 'tie-mark' }, manualLabel(cat.config)) : null)),
         h('td', null, r.p), h('td', null, r.w), h('td', null, r.d), h('td', null, r.l),
@@ -479,18 +482,20 @@ export function bracketView(cat, ctx) {
   const strip = (label, name) => (name ? label.split(`${name} `).join('') : label);
   // 1試合分のカード
   const card = (m, sec, isFinal) => {
-    const showScore = m.status === 'confirmed' || (ctx.showProvisional && m.status === 'provisional');
-    const w = showScore ? winnerSide(m) : null;
+    // TM（棄権で空いた試合）はスコアを出さず、勝ち上がる側（不戦勝）だけを勝ちとして見せる
+    const tmS = tmSide(m, cat);
+    const showScore = (m.status === 'confirmed' || (ctx.showProvisional && m.status === 'provisional')) && !tmS;
+    const w = tmS ? (tmS === 'home' ? 'away' : 'home') : showScore ? winnerSide(m) : null;
     const line = (side) => {
       const info = sideInfo(m, side, cat, cache);
       const sc = showScore ? (side === 'home' ? m.home_score : m.away_score) : '';
       const pk = showScore && m.home_pk != null ? h('small', null, `(${side === 'home' ? m.home_pk : m.away_pk})`) : null;
       const id = side === 'home' ? m.home_team_id : m.away_team_id;
       return h('div', { class: `bt${w ? (w === side ? ' win' : ' lose') : ''}${info.placeholder ? ' ph' : ''}${id && id === ctx.myTeam ? ' mine' : ''}` },
-        crest(info.team, 20), h('span', { class: 'nm' }, info.placeholder ? strip(info.text, sec.name) : info.text), h('span', { class: 's' }, sc ?? '', pk));
+        crest(info.team, 20), h('span', { class: 'nm' }, info.tm && info.placeholder ? '練習試合の相手' : info.placeholder ? strip(info.text, sec.name) : info.text), h('span', { class: 's' }, sc ?? '', pk));
     };
     return h('div', { class: `node bm${isFinal ? ' final' : ''}` },
-      h('div', { class: 'bl' }, h('span', null, strip(m.label, sec.name)), h('span', null, `${dayTotal(cat.config) > 1 ? `${dayOf(cat.config, m.slot) + 1}日目 ` : ''}${toHHMM(m.start_min)} ${courtName(cat.config, m.court)}`)),
+      h('div', { class: 'bl' }, h('span', null, strip(m.label, sec.name), tmS ? h('span', { class: 'flag flag-tm', style: 'margin-left:6px' }, 'TM') : null), h('span', null, `${dayTotal(cat.config) > 1 ? `${dayOf(cat.config, m.slot) + 1}日目 ` : ''}${toHHMM(m.start_min)} ${courtName(cat.config, m.court)}`)),
       line('home'), line('away'));
   };
 
@@ -623,7 +628,7 @@ export function teamsView(cat, ctx, query = '') {
     h('div', { class: 'team-grid' }, groups[g].map((t) => h('button', { class: `tm${t.id === ctx.myTeam ? ' mine' : ''}${ctx.photoOf && ctx.photoOf(t) ? ' has-photo' : ''}`, type: 'button',
       onclick: () => ctx.onPickTeam && ctx.onPickTeam(t.id), 'aria-label': `${t.name}の試合を見る` },
       ctx.photoOf && ctx.photoOf(t) ? h('img', { class: 'tm-photo', src: ctx.photoOf(t), alt: `${t.name}の写真`, loading: 'lazy' }) : null,
-      crest(t, 40), h('strong', { style: nameFit(t.name, 9, 0.92) }, t.name), t.group_label ? h('span', { class: 'tm-g' }, `${t.group_label}組`) : null,
+      crest(t, 40), h('strong', { style: nameFit(t.name, 9, 0.92) }, t.name), t.group_label ? h('span', { class: 'tm-g' }, `${t.group_label}組`) : null, isWithdrawn(cat, t.id) ? wdBadge() : null,
       prog[t.id] && prog[t.id].finished ? h('span', { class: 'tm-fin' }, '全試合終了') : null,
       t.id === ctx.myTeam ? h('span', { class: 'star' }, icon('star')) : null))))));
 }
