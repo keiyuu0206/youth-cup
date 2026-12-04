@@ -163,3 +163,5 @@ CREATE TABLE receipts (id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, tourname
 CREATE INDEX idx_receipts_tournament ON receipts(tournament_id);
 CREATE TABLE receipt_counters (k TEXT PRIMARY KEY, last INTEGER NOT NULL);
 CREATE TABLE lp_interest (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, scene TEXT);
+CREATE TABLE team_swaps (id TEXT PRIMARY KEY, team_id TEXT NOT NULL, tournament_id TEXT NOT NULL, created_at TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, by_user TEXT, undone_at TEXT);
+CREATE INDEX idx_team_swaps_t ON team_swaps(tournament_id);

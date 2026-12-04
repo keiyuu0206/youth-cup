@@ -1143,6 +1143,7 @@ async function tournamentView(root, id, navigate) {
         h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
         h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
         t.status === 'draft' ? null : h('a', { class: 'btn', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます' }, '保護者の画面を見る'),
+        ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
         ro() ? null : h('button', { class: 'btn btn-danger', type: 'button', onclick: () => openWithdraw(t, cat) }, '棄権・キャンセル')),
       h('div', { class: 'dash-grid' },
         t.status === 'live' ? card(`結果の報告待ち（${late.length}試合）`,
@@ -1987,7 +1988,10 @@ async function tournamentView(root, id, navigate) {
           h('strong', null, tm.name),
           tm.club && tm.club !== (tm.base_name ?? tm.name) ? h('span', { class: 'muted small' }, tm.club) : null,
           tm.group_label ? h('span', { class: 'tag' }, `${tm.group_label}組`) : null,
+          swapOf(tm) ? h('span', { class: 'tag swap-tag' }, `入れ替え済み（元：${swapOf(tm).before.name}）`) : null,
           h('span', { class: 'spacer' }),
+          swapOf(tm) && !ro() ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => undoSwap(swapOf(tm)) }, '元に戻す') : null,
+          ro() ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => swapTeam(cat, tm) }, '入れ替え'),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editTeam(tm) }, '編集'),
           h('button', { class: 'btn btn-sm btn-ghost', type: 'button', disabled: isLocked(), onclick: async () => {
             const scheduled = cat.matches.length > 0;
@@ -2045,6 +2049,63 @@ async function tournamentView(root, id, navigate) {
       h('h2', { style: { marginBottom: '8px' } }, 'チームマスタから探して追加'),
       h('div', { class: 'ms-bar' }, input, sufSel),
       list);
+  }
+
+  // ===== 当日のチームの入れ替え：来られないチームの枠に、別のチームを入れる（日程・組み合わせ・結果はそのまま） =====
+  // 前の名前・ロゴなどはサーバーに記録され、［元に戻す］で戻せる
+  var swapMasters; // 入れ替えの候補（チームマスタ）。大会の画面を開いている間は使い回す
+  const swapOf = (tm) => [...((data && data.swaps) || [])].reverse().find((x) => x.team_id === tm.id) || null;
+  async function undoSwap(sw) {
+    if (!(await confirmDialog('入れ替えを元に戻します', `「${sw.after.name}」を「${sw.before.name}」に戻します。日程・結果はそのままです。`, '元に戻す'))) return;
+    if (await run(() => api('POST', `/api/admin/team-swaps/${sw.id}/undo`), `「${sw.before.name}」に戻しました`)) await reload();
+  }
+  function openSwap(cat) {
+    // どの枠（チーム）を入れ替えるかを選ぶ
+    const dlg = modal({ title: 'チームを入れ替える', content: h('div', { class: 'stack' },
+      h('p', { style: { margin: 0 } }, '来られなくなったチームを選んでください。その枠に別のチームを入れます。'),
+      h('div', { class: 'swap-pick' }, cat.teams.map((tm) => h('button', { class: 'pick', type: 'button', onclick: () => { dlg.close(); swapTeam(cat, tm); } },
+        tm.logo ? h('img', { src: tm.logo, alt: '', width: 28, height: 28, style: { objectFit: 'contain', borderRadius: '50%' } }) : null,
+        tm.name, tm.group_label ? h('span', { class: 'g' }, `${tm.group_label}組`) : null)))) });
+  }
+  function swapTeam(cat, tm) {
+    const done = cat.matches.filter((m) => m.status === 'confirmed' && (m.home_team_id === tm.id || m.away_team_id === tm.id)).length;
+    const f = { q: '', suf: '', name: '' };
+    const list = h('div', { class: 'ms-list' });
+    const used = new Set(cat.teams.filter((x) => x.id !== tm.id).map((x) => (x.base_name ?? x.name).normalize('NFKC').replace(/\s/g, '')));
+    let dlg = null;
+    const go = async (body, label) => {
+      if (!(await confirmDialog('チームを入れ替えます', `「${tm.name}」→「${label}」　日程・組み合わせ・コートはそのままで、この枠の試合が「${label}」の試合になります。${done ? `確定した結果（${done}試合）も、そのまま「${label}」のものになります。` : ''}あとから［元に戻す］で戻せます。`, '入れ替える'))) return;
+      if (await run(() => api('POST', `/api/admin/teams/${tm.id}/swap`, body), `「${label}」に入れ替えました`)) { if (dlg) dlg.close(); await reload(); }
+    };
+    const input = h('input', { type: 'search', placeholder: 'チーム名の一部で探す', 'aria-label': 'チームマスタを探す', autocomplete: 'off', oninput: (e) => { f.q = e.target.value; draw(); } });
+    const sufSel = h('select', { 'aria-label': '同じクラブの何チーム目か', onchange: (e) => { f.suf = e.target.value; draw(); } },
+      ['', 'A', 'B', 'C', 'D', '①', '②', '③'].map((v) => h('option', { value: v }, v ? `${v}を付ける` : '印なし')));
+    function draw() {
+      const q = f.q.trim();
+      if (!swapMasters) { mount(list, h('p', { class: 'muted small' }, '読み込んでいます…')); return; }
+      if (!q) { mount(list, h('p', { class: 'muted small', style: { margin: 0 } }, `チームマスタ（${swapMasters.length}チーム）から探せます。`)); return; }
+      const k = normKey(q), lk = looseKey(q);
+      const hits = swapMasters.filter((m) => { const n = normKey(m.name); return n.includes(k) || (lk.length >= 2 && looseKey(m.name).includes(lk)) || (m.short_name && normKey(m.short_name).includes(k)) || (m.prefecture && m.prefecture.startsWith(q)); }).slice(0, 30);
+      mount(list, hits.map((m) => {
+        const nm = teamName(m, f.suf);
+        const dup = used.has(nm.normalize('NFKC').replace(/\s/g, ''));
+        return h('div', { class: 'ms-row' },
+          h('div', { class: 'ms-main' }, h('strong', null, nm), h('small', { class: 'muted' }, m.prefecture || '都道府県なし')),
+          dup ? h('span', { class: 'tag' }, 'このカテゴリに出場中') : h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => go({ master_id: m.id, name: nm }, nm) }, 'このチームにする'));
+      }), !hits.length ? h('p', { class: 'muted small', style: { margin: '0 0 6px' } }, '見つかりませんでした。下の欄に名前を入れて入れ替えることもできます。') : null);
+    }
+    const nameIn = h('input', { type: 'text', placeholder: '例：みどり台SSS', oninput: (e) => { f.name = e.target.value; } });
+    dlg = modal({ title: 'チームを入れ替える', content: h('div', { class: 'stack' },
+      h('p', { style: { margin: 0 } }, h('b', null, tm.name), ' の枠に入れるチームを選んでください。', h('br'),
+        h('span', { class: 'muted small' }, `日程・組み合わせ・コートはそのままです。${done ? `確定した結果（${done}試合）も新しいチームのものになります。` : ''}あとから［元に戻す］で戻せます。`)),
+      h('div', { class: 'ms-bar' }, input, sufSel),
+      list,
+      h('details', null, h('summary', { class: 'small' }, 'マスタに無いチームを名前で入れる'),
+        h('div', { class: 'row', style: { marginTop: '8px', gap: '8px' } }, nameIn,
+          h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { const v = f.name.trim(); if (!v) return toast('チーム名を入れてください', true); go({ name: v }, v); } }, 'この名前にする')))) });
+    if (!swapMasters) run(() => api('GET', `/api/admin/tournaments/${id}/swap-masters`)).then((r) => { swapMasters = r ? r.masters : []; draw(); });
+    draw();
+    setTimeout(() => input.focus(), 50);
   }
 
   function editTeam(tm) {

@@ -237,3 +237,9 @@
 - 画面の動画・画像は `manuals/lp/m/`。ローカルのデモ大会を Playwright で操作し、CDP の画面配信をコマ撮りして mp4 にしている（作り直す道具：dev tools の `lp-capture/`）。
 - 「使ってみたい」ボタン：`POST /api/lp/interest`（匿名・同じIPは1日1回）、`GET /api/lp/status`（10件以上で件数を表示）。表 `lp_interest` を追加（追加のみ）。全体管理者はメニューの［紹介ページの反応］で件数を見られる。
 - og:image・og:url は https://youth-cup.infinex2026.workers.dev/lp/ を前提にした絶対URL。
+
+## 当日のチームの入れ替え
+- 大会の画面のダッシュボード［チームを入れ替える］、またはチームタブの各行［入れ替え］。大会運営者（OPERATOR_ADMIN）も使える。ロック中でも可。
+- POST /api/admin/teams/:id/swap（master_id＋name、または name）：teams の名前・ロゴ・都道府県・master_id を差し替え、前の値を team_swaps に記録。日程・試合・結果は触らない（枠＝チームIDはそのまま）。
+- POST /api/admin/team-swaps/:id/undo：記録した前の値に戻す（新しい入れ替えから順に）。GET /api/admin/tournaments/:id/swap-masters：候補の一覧（運営者向けにロゴ無し）。
+- 表 team_swaps を追加（追加のみ）。大会の GET に swaps（取り消していないもの）を含める。

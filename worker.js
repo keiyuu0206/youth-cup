@@ -181,6 +181,11 @@ async function ensureSchema(db) {
     ]);
   }
   // 試合ごとの結果報告のリンク（本部がLINEで送る。届いた結果は「仮登録」になり、本部が承認する）
+  // チームの入れ替えの記録（当日、来られないチームの枠に別のチームを入れる。元に戻せるように前の情報を残す。追加のみ）
+  if (!tables.includes('team_swaps')) {
+    await db.prepare('CREATE TABLE IF NOT EXISTS team_swaps (id TEXT PRIMARY KEY, team_id TEXT NOT NULL, tournament_id TEXT NOT NULL, created_at TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, by_user TEXT, undone_at TEXT)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_team_swaps_t ON team_swaps(tournament_id)').run();
+  }
   if (!tables.includes('report_links')) {
     await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS report_links (id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL, match_id TEXT NOT NULL, created_by TEXT,
@@ -288,7 +293,9 @@ const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/], ['
   ['POST', /^\/api\/admin\/matches\/[^/]+\/report-link$/],
   // 参加費・領収書（受領の登録・領収書の発行・取消・再発行）。金額の既定・発行元の設定は管理者だけ
   ['GET', /^\/api\/admin\/tournaments\/[^/]+\/fees$/], ['PATCH', /^\/api\/admin\/tournaments\/[^/]+\/fees\/[^/]+$/],
-  ['POST', /^\/api\/admin\/tournaments\/[^/]+\/receipts$/], ['POST', /^\/api\/admin\/receipts\/[^/]+\/(void|reissue)$/], ['GET', /^\/api\/admin\/tournaments\/[^/]+\/report-links$/], ['POST', /^\/api\/admin\/report-links\/[^/]+\/revoke$/]];
+  ['POST', /^\/api\/admin\/tournaments\/[^/]+\/receipts$/], ['POST', /^\/api\/admin\/receipts\/[^/]+\/(void|reissue)$/], ['GET', /^\/api\/admin\/tournaments\/[^/]+\/report-links$/], ['POST', /^\/api\/admin\/report-links\/[^/]+\/revoke$/],
+  // 当日のチームの入れ替え（候補の一覧・入れ替え・元に戻す）
+  ['GET', /^\/api\/admin\/tournaments\/[^/]+\/swap-masters$/], ['POST', /^\/api\/admin\/teams\/[^/]+\/swap$/], ['POST', /^\/api\/admin\/team-swaps\/[^/]+\/undo$/]];
 // 大会を操作できるか：全体管理者はすべて、地域管理者は自分が作った大会だけ（所有者の無い既存の大会は全体管理者のもの）
 const canAccess = (user, t) => {
   if (!user || isSuper(user)) return true;
@@ -1062,7 +1069,65 @@ route('GET', '/api/admin/tournaments/:id', async ({ db, params, url, user }) => 
   const settings = readSettings(t);
   return json({ tournament: { ...publicTournament(t, true), sponsors: publicSponsors(sponsors), settings, parking: publicParking(settings), owner_id: t.owner_id || null,
     readonly: !!t.readonly, shared_with: isSuper(user) ? sharedWith(t) : undefined, pin: t.readonly ? null : t.pin },
-    categories: out, sponsors, lost: await listLost(db, t.id, true) });
+    categories: out, sponsors, lost: await listLost(db, t.id, true),
+    swaps: (await db.prepare('SELECT id, team_id, created_at, before, after FROM team_swaps WHERE tournament_id = ? AND undone_at IS NULL ORDER BY created_at').bind(t.id).all()).results
+      .map((x) => ({ id: x.id, team_id: x.team_id, created_at: x.created_at, before: { name: JSON.parse(x.before).name }, after: { name: JSON.parse(x.after).name } })) });
+}, 'admin');
+
+// ---------- 当日のチームの入れ替え ----------
+// 来られなくなったチームの枠に、別のチームを入れる。枠（チームの番号）はそのままなので、日程・組み合わせ・結果はそのまま
+// 新しいチームが入る。前の名前・ロゴなどは team_swaps に残し、［元に戻す］で戻せる
+route('GET', '/api/admin/tournaments/:id/swap-masters', async ({ db, params, user }) => {
+  await getTournament(db, params.id, user);
+  const rows = (await db.prepare('SELECT id, name, short_name, prefecture, length(logo) AS logo_len FROM team_master ORDER BY prefecture, name').all()).results;
+  return json({ masters: rows.map(({ logo_len, ...m }) => ({ ...m, has_logo: !!logo_len })) });
+}, 'admin');
+
+route('POST', '/api/admin/teams/:id/swap', async ({ db, params, req, user }) => {
+  const team = await db.prepare('SELECT * FROM teams WHERE id = ?').bind(params.id).first();
+  if (!team) fail(404, 'チームが見つかりません');
+  const c = await getCategory(db, team.category_id, user);
+  const b = await body(req);
+  let after;
+  if (b.master_id) {
+    const m = await db.prepare('SELECT * FROM team_master WHERE id = ?').bind(b.master_id).first();
+    if (!m) fail(404, 'チームマスタが見つかりません');
+    after = { name: clip(b.name, 60) || m.name, short_name: m.short_name || null, club: m.name, logo: m.logo || null, prefecture: m.prefecture || null, master_id: m.id };
+  } else {
+    const name = clip(b.name, 60);
+    if (!name) fail(400, '入れ替えるチームの名前を入れてください');
+    after = { name, short_name: null, club: name, logo: null, prefecture: clip(b.prefecture, 12) || null, master_id: null };
+  }
+  const dup = await db.prepare('SELECT id FROM teams WHERE category_id = ? AND id != ? AND name = ?').bind(team.category_id, team.id, after.name).first();
+  if (dup) fail(409, 'そのチームは、このカテゴリにすでに入っています');
+  const before = { name: team.name, short_name: team.short_name, club: team.club, logo: team.logo, prefecture: team.prefecture ?? null, master_id: team.master_id ?? null };
+  const sid = crypto.randomUUID();
+  await db.batch([
+    db.prepare('UPDATE teams SET name = ?, short_name = ?, club = ?, logo = ?, prefecture = ?, master_id = ? WHERE id = ?')
+      .bind(after.name, after.short_name, after.club, after.logo, after.prefecture, after.master_id, team.id),
+    db.prepare('INSERT INTO team_swaps (id, team_id, tournament_id, created_at, before, after, by_user) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(sid, team.id, c.tournament_id, now(), JSON.stringify(before), JSON.stringify({ name: after.name, master_id: after.master_id }), user.id),
+  ]);
+  await bump(db, c.tournament_id);
+  return json({ ok: true, id: sid, from: before.name, to: after.name });
+}, 'admin');
+
+route('POST', '/api/admin/team-swaps/:id/undo', async ({ db, params, user }) => {
+  const sw = await db.prepare('SELECT * FROM team_swaps WHERE id = ?').bind(params.id).first();
+  if (!sw || sw.undone_at) fail(404, '元に戻せる入れ替えがありません');
+  const team = await db.prepare('SELECT * FROM teams WHERE id = ?').bind(sw.team_id).first();
+  if (!team) fail(404, 'チームが見つかりません');
+  const c = await getCategory(db, team.category_id, user);
+  const later = await db.prepare('SELECT id FROM team_swaps WHERE team_id = ? AND undone_at IS NULL AND created_at > ?').bind(team.id, sw.created_at).first();
+  if (later) fail(409, 'このあとにも入れ替えがあります。新しい入れ替えから順に戻してください');
+  const bf = JSON.parse(sw.before);
+  await db.batch([
+    db.prepare('UPDATE teams SET name = ?, short_name = ?, club = ?, logo = ?, prefecture = ?, master_id = ? WHERE id = ?')
+      .bind(bf.name, bf.short_name ?? null, bf.club ?? null, bf.logo ?? null, bf.prefecture ?? null, bf.master_id ?? null, team.id),
+    db.prepare('UPDATE team_swaps SET undone_at = ? WHERE id = ?').bind(now(), sw.id),
+  ]);
+  await bump(db, c.tournament_id);
+  return json({ ok: true, name: bf.name });
 }, 'admin');
 
 const STATUSES = ['draft', 'published', 'live', 'finished'];
