@@ -55,9 +55,18 @@ export function refText(ref, byCode) {
   return '未定';
 }
 
+// 棄権したチームの空いた試合を「トレーニングマッチ」として表示する（順位は不戦勝のまま）
+export const TM_NAME = 'トレーニングマッチ';
+export function tmSide(m, cat) {
+  const list = (cat && cat.tm_teams) || [];
+  if (!list.length || !m.forfeit) return null;
+  const loser = m.forfeit === 'home' ? 'away' : 'home';
+  return list.includes(loser === 'home' ? m.home_team_id : m.away_team_id) ? loser : null;
+}
 export function sideInfo(m, side, cat, cache = {}) {
   const tm = cache.teams || teamMap(cat);
   const id = side === 'home' ? m.home_team_id : m.away_team_id;
+  if (tmSide(m, cat) === side) return { team: null, text: TM_NAME, placeholder: true, tm: true };
   if (id && tm[id]) return { team: tm[id], text: tm[id].name, placeholder: false };
   const ref = side === 'home' ? m.home_ref : m.away_ref;
   return { team: null, text: refText(ref, cache.codes || codeMap(cat)), placeholder: true };
@@ -72,6 +81,7 @@ export function winnerSide(m) {
 }
 
 export function statusOf(m, cat, tournament) {
+  if (tmSide(m, cat)) return { key: 'tm', label: '相手は当日調整', cls: 'st-tm' };
   if (m.status === 'confirmed') return { key: 'confirmed', label: '終了', cls: 'done' };
   if (m.status === 'provisional') return { key: 'provisional', label: '結果待ち', cls: 'wait' };
   const today = todayStr();
@@ -170,7 +180,8 @@ export function matchCard(m, cat, ctx) {
   const cache = ctx.cache || {};
   const st = statusOf(m, cat, ctx.tournament);
   const mineMatch = ctx.myTeam && (m.home_team_id === ctx.myTeam || m.away_team_id === ctx.myTeam);
-  const showScore = m.status === 'confirmed' || (ctx.showProvisional && m.status === 'provisional');
+  // TMの試合はスコア（不戦勝の3-0）を出さず「TM」とだけ表示する。順位表には不戦勝として入る
+  const showScore = (m.status === 'confirmed' || (ctx.showProvisional && m.status === 'provisional')) && !tmSide(m, cat);
   const w = showScore ? winnerSide(m) : null;
 
   const row = (side) => {
@@ -193,7 +204,7 @@ export function matchCard(m, cat, ctx) {
     h('div', { class: 'mc-meta' },
       h('span', { class: 'mc-court' }, courtName(cat.config, m.court)),
       h('span', null, m.label),
-      m.forfeit && showScore ? h('span', { class: 'flag' }, '不戦勝') : null,
+      tmSide(m, cat) ? h('span', { class: 'flag flag-tm' }, 'TM') : m.forfeit && showScore ? h('span', { class: 'flag' }, '不戦勝') : null,
       m.time_changed ? h('span', { class: 'flag changed' }, '時間変更') : null,
       m.corrected && m.status === 'confirmed' ? h('span', { class: 'flag', title: '確定した後に、結果（得点）が訂正されました' }, '結果訂正') : null,
       status),

@@ -243,3 +243,9 @@
 - POST /api/admin/teams/:id/swap（master_id＋name、または name）：teams の名前・ロゴ・都道府県・master_id を差し替え、前の値を team_swaps に記録。日程・試合・結果は触らない（枠＝チームIDはそのまま）。
 - POST /api/admin/team-swaps/:id/undo：記録した前の値に戻す（新しい入れ替えから順に）。GET /api/admin/tournaments/:id/swap-masters：候補の一覧（運営者向けにロゴ無し）。
 - 表 team_swaps を追加（追加のみ）。大会の GET に swaps（取り消していないもの）を含める。
+
+## 棄権で空いた枠のトレーニングマッチ（TM）表示
+- 棄権・キャンセルのダイアログに「空いた試合をトレーニングマッチ（TM）にする」。ダッシュボードの「試合の進み具合」で、棄権済みチームごとに［トレーニングマッチにする／TMの表示をやめる］。
+- 結果・順位は従来どおり不戦勝（forfeitScore）。表示だけを変える：負け側（棄権チーム）を「トレーニングマッチ」、旗「TM」、状態「相手は当日調整」、スコアは出さない。
+- settings.tm[categoryId] = [teamId]。各カテゴリの出力に tm_teams を付ける（公開・関係者・管理）。web-views.js の tmSide / sideInfo / statusOf で表示を切り替えるので、PDF・SNS画像なども sideInfo 経由で同じ表示になる。
+- POST /api/admin/categories/:cid/tm（teamId, on）。棄権の取り消し（↶ 1つ前に戻す）で TM の記録も外す。

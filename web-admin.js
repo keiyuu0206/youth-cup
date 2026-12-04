@@ -1166,7 +1166,14 @@ async function tournamentView(root, id, navigate) {
           h('div', { class: 'dash-big' }, h('b', null, `${rate}`), h('span', null, '%'), h('small', null, `${done.length} / ${all.length} 試合が確定`)),
           h('div', { class: 'dash-bar' }, h('i', { style: { width: `${rate}%` } })),
           h('div', { class: 'dash-kv' }, h('span', null, '承認待ち'), h('b', null, `${pend.length}試合`)),
-          withdrawn.length ? h('div', { class: 'dash-kv' }, h('span', null, '棄権'), h('b', null, withdrawn.map((x) => x.name).join('、'))) : null),
+          withdrawn.length ? h('div', { class: 'dash-kv' }, h('span', null, '棄権'), h('b', null, withdrawn.map((x) => x.name).join('、'))) : null,
+          ...(ro() ? [] : withdrawn.map((x) => {
+            const on = (cat.tm_teams || []).includes(x.id);
+            return h('div', { class: 'dash-kv' }, h('span', null, on ? `${x.name}の枠：TM` : `${x.name}の枠`),
+              h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => {
+                if (await run(() => api('POST', `/api/admin/categories/${cat.id}/tm`, { teamId: x.id, on: !on }), on ? 'TMの表示をやめました' : 'トレーニングマッチとして表示します')) await reload();
+              } }, on ? 'TMの表示をやめる' : 'トレーニングマッチにする'));
+          }))),
         card('得点の状況',
           h('div', { class: 'dash-big' }, h('b', null, String(goals)), h('span', null, '点'), h('small', null, played ? `1試合平均 ${(goals / played).toFixed(1)}点` : 'まだ試合がありません')),
           big ? h('div', { class: 'dash-kv' }, h('span', null, '最多得点の試合'), h('b', null, `${nm(big, 'home')} ${big.home_score}-${big.away_score} ${nm(big, 'away')}`)) : null,
@@ -1190,7 +1197,7 @@ async function tournamentView(root, id, navigate) {
   async function openWithdraw(t, cat) {
     const withdrawn = ((t.settings || {}).withdrawn || {})[cat.id] || [];
     const teams = cat.teams.filter((x) => !withdrawn.includes(x.id));
-    const f = { teamId: teams[0] ? teams[0].id : null };
+    const f = { teamId: teams[0] ? teams[0].id : null, tm: false };
     const body = h('div');
     const [w, l] = cat.config.forfeitScore || [3, 0];
     const dlg = modal({ title: `棄権・キャンセル（${cat.name}）`, content: body });
@@ -1202,6 +1209,9 @@ async function tournamentView(root, id, navigate) {
         h('li', null, 'すでに行った試合の結果は、そのまま残ります。'),
         h('li', null, '後で決まるトーナメントの試合に入った場合も、自動で相手の不戦勝になります。'),
         h('li', null, '間違えたときは、日程の［↶ 1つ前に戻す］で取り消せます。')),
+      h('label', { class: 'check', style: { display: 'flex', gap: '8px', alignItems: 'flex-start', margin: '4px 0 10px' } },
+        h('input', { type: 'checkbox', checked: f.tm, onchange: (e) => { f.tm = e.target.checked; } }),
+        h('span', null, h('b', null, '空いた試合をトレーニングマッチ（TM）にする'), h('br'), h('span', { class: 'muted small' }, `日程や保護者の画面で、そのチームの名前の代わりに「トレーニングマッチ」と表示し、「TM（相手は当日調整）」と出します。順位は不戦勝（${w}-${l}）のままです。`))),
       withdrawn.length ? h('p', { class: 'small' }, `棄権済み：${withdrawn.map((x) => (teamMap(cat)[x] || {}).name).join('、')}`) : null,
       h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => dlg.close() }, 'キャンセル'),
         h('button', { class: 'btn btn-primary', type: 'button', disabled: !f.teamId, onclick: preview }, '確認する')));
@@ -1209,12 +1219,12 @@ async function tournamentView(root, id, navigate) {
       const r = await run(() => api('POST', `/api/admin/categories/${cat.id}/withdraw`, { teamId: f.teamId, dryRun: true }));
       if (!r) return;
       mount(body,
-        h('p', { style: { marginTop: 0 } }, h('b', null, r.team), ` の棄権を登録します。次の${r.changes.length}試合が、相手チームの不戦勝で確定します。`),
+        h('p', { style: { marginTop: 0 } }, h('b', null, r.team), ` の棄権を登録します。次の${r.changes.length}試合が、相手チームの不戦勝で確定します。`, f.tm ? 'これらの試合は「トレーニングマッチ」として表示します。' : ''),
         r.changes.length ? h('div', { class: 'retime-list' }, h('table', { class: 'tbl' }, h('tbody', null, r.changes.map((x) => h('tr', null,
           h('td', null, toHHMM(x.start_min)), h('td', null, courtName(cat.config, x.court)), h('td', null, `${x.home} ${x.home_score}-${x.away_score} ${x.away}`)))))) : h('p', { class: 'muted' }, '今のところ対象の試合はありません（後で決まるトーナメントの試合は、決まった時点で反映されます）。'),
         h('div', { class: 'actions' }, h('button', { class: 'btn btn-ghost', type: 'button', onclick: form }, '戻る'),
           h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => {
-            const ok = await run(() => api('POST', `/api/admin/categories/${cat.id}/withdraw`, { teamId: f.teamId }), `${r.team}の棄権を登録しました`);
+            const ok = await run(() => api('POST', `/api/admin/categories/${cat.id}/withdraw`, { teamId: f.teamId, tm: f.tm }), `${r.team}の棄権を登録しました`);
             if (ok) { dlg.close(); await reload(); }
           } }, '棄権を登録する')));
     };
