@@ -306,8 +306,9 @@ export function standingsView(cat, ctx) {
           h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, '順位')),
           h('th', { scope: 'col', style: { textAlign: 'left' } }, 'チーム'),
           ['試', '勝', '分', '敗', '得', '失', '差', '点'].map((x) => h('th', { scope: 'col', class: x === '得' || x === '失' ? 'opt' : null }, x)))),
-        h('tbody', null, st.rows.map((r) => h('tr', { class: `${r.teamId === ctx.myTeam ? 'mine' : ''} ${r.rank <= advance ? 'advance' : ''}` },
-          h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, r.rank)),
+        // まだどのチームも試合をしていないときは、順位を「–」にする（全チーム1位に見えないように）
+        h('tbody', null, st.rows.map((r) => h('tr', { class: `${r.teamId === ctx.myTeam ? 'mine' : ''} ${r.rank <= advance && st.rows.some((x) => x.p > 0) ? 'advance' : ''}` },
+          h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, st.rows.some((x) => x.p > 0) ? r.rank : '–')),
           h('td', { class: 'team' }, h('div', { class: 'st-team' }, crest(tm[r.teamId], 22), h('span', null, tm[r.teamId] ? (tm[r.teamId].short_name || tm[r.teamId].name) : '-'),
             r.tied && st.complete ? h('span', { class: 'tie-mark' }, `${manualLabel(cat.config)}待ち`) : null,
             r.lottery ? h('span', { class: 'tie-mark' }, manualLabel(cat.config)) : null)),

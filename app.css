@@ -2085,3 +2085,126 @@ a.outline-btn { text-decoration: none; color: #fff; }
 .hero-top .age-badges { margin-bottom: 6px; }
 .ol-main .age-badges { margin: 2px 0; }
 .t-title .row .age-badges { margin: 0; }
+
+/* =====================================================================
+   保護者の画面：新しい見た目（body.v2）
+   白い紙に細い線のカード・小さな英字の等幅ラベル・太く詰めた見出し・色は黒と黄緑の2つに絞る
+   ===================================================================== */
+body.v2 {
+  --v2-bg: #F5F6F3; --v2-card: #FFFFFF; --v2-line: #E3E6E1; --v2-ink: #0B0D0C; --v2-ink2: #5B6560; --v2-ink3: #8E978F;
+  --v2-lime: #C8FF3D; --v2-live: #E5383B; --v2-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  background: var(--v2-bg); color: var(--v2-ink);
+}
+body.v2 .wrap { padding-left: 16px; padding-right: 16px; }
+
+/* ヒーロー：黒い大きな帯 → 角の丸いカード */
+body.v2 .hero { margin: calc(env(safe-area-inset-top, 0px) + 12px) 12px 0; padding: 18px 0 16px; border-radius: 20px;
+  background: radial-gradient(120% 140% at 100% 0%, #1d2a12 0%, #0B0D0C 55%); color: #fff; box-shadow: 0 1px 0 rgba(255,255,255,.04) inset; }
+body.v2 .hero::before { width: 220px; height: 220px; right: -90px; top: -60px; transform: none; border-color: rgba(200,255,61,.18); }
+body.v2 .hero::after { right: 20px; background: rgba(200,255,61,.10); }
+body.v2 .hero .wrap { padding-left: 18px; padding-right: 18px; }
+body.v2 .hero-top { align-items: flex-start; gap: 12px; }
+body.v2 .hero-top::before { content: 'TOURNAMENT'; position: absolute; top: -2px; right: 18px; font: 600 10px/1 var(--v2-mono); letter-spacing: .16em; color: rgba(255,255,255,.45); }
+body.v2 .hero-logo { width: 48px; height: 48px; border-radius: 12px; box-shadow: none; }
+body.v2 .hero-top .age-badges { margin: 0 0 6px; }
+body.v2 .hero-top .age-badge { font-size: .82rem; padding: 1px 9px; border-radius: 6px; letter-spacing: .02em; }
+body.v2 .hero h1 { font-size: 1.32rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
+body.v2 .hero-meta { margin-top: 12px; gap: 6px 12px; font-size: .8rem; color: rgba(255,255,255,.75); }
+body.v2 .hero-meta .ico { width: 14px; height: 14px; }
+body.v2 .map-pill { background: rgba(255,255,255,.12); color: #fff; font-family: var(--v2-mono); font-size: 10px; letter-spacing: .08em; padding: 2px 7px; border-radius: 6px; }
+body.v2 .state-pill { font-family: var(--v2-mono); font-size: 10px; letter-spacing: .12em; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.1); }
+body.v2 .state-pill.live { background: var(--v2-live); color: #fff; }
+body.v2 .state-pill.lost-pill { background: var(--v2-lime); color: var(--v2-ink); }
+body.v2 .hero-actions { margin-top: 14px; gap: 8px; }
+body.v2 .outline-btn { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: .8rem; font-weight: 700; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: #fff; }
+body.v2 .outline-btn .ico { color: var(--v2-lime); }
+
+/* カードの共通：白・細い線・影なし */
+body.v2 .slot-list, body.v2 .st-card, body.v2 .myteam, body.v2 .podium .p, body.v2 .lost-bar, body.v2 .sp-track, body.v2 .tm, body.v2 .x-wrap {
+  background: var(--v2-card); border: 1px solid var(--v2-line); box-shadow: none; border-radius: 14px; }
+
+/* 自チーム */
+body.v2 .myteam-cta { margin-top: 14px; border: 1px dashed #C9CFC8; border-radius: 14px; background: transparent; padding: 14px; }
+body.v2 .myteam-cta strong { letter-spacing: -0.01em; }
+body.v2 .myteam { background: var(--v2-ink); color: #fff; border-color: var(--v2-ink); }
+body.v2 .myteam::before { display: none; }
+body.v2 .myteam-next { border-top-color: rgba(255,255,255,.12); }
+
+/* 切り替え（日・状態・カテゴリ） */
+body.v2 .seg { margin-top: 12px; box-shadow: none; border: 1px solid var(--v2-line); }
+body.v2 .chip-btn { min-height: 32px; padding: 0 13px; border-color: var(--v2-line); font-size: .8rem; color: var(--v2-ink2); background: var(--v2-card); }
+body.v2 .chip-btn[aria-pressed="true"] { background: var(--v2-ink); border-color: var(--v2-ink); color: #fff; }
+body.v2 .icon-btn { border-color: var(--v2-line); }
+
+/* 日・時刻の見出し：等幅の小さなラベル */
+body.v2 .day-head { margin: 26px 2px 0; font: 600 11px/1.4 var(--v2-mono); letter-spacing: .14em; color: var(--v2-ink2); text-transform: uppercase; }
+body.v2 .day-head::after { height: 1px; }
+body.v2 .slot { margin-top: 16px; }
+body.v2 .slot-head { padding: 0 2px 8px; }
+body.v2 .slot-head .t { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.04em; }
+body.v2 .slot-head .live-label { font: 700 10px/1 var(--v2-mono); letter-spacing: .14em; }
+
+/* 試合カード */
+body.v2 .mc { padding: 12px 14px 12px; }
+body.v2 .mc + .mc { border-top-color: var(--v2-line); }
+body.v2 .mc-meta { font: 500 10.5px/1.4 var(--v2-mono); letter-spacing: .06em; color: var(--v2-ink3); margin-bottom: 6px; }
+body.v2 .mc-court { color: var(--v2-ink); font-weight: 700; }
+body.v2 .mc-st { font: 700 10px/1 var(--v2-mono); letter-spacing: .1em; }
+body.v2 .mc-st.live { color: var(--v2-live); }
+body.v2 .mc-st.done { color: var(--v2-ink3); }
+body.v2 .mc-row { min-height: 32px; gap: 10px; }
+body.v2 .mc-name { font-size: .95rem; font-weight: 700; letter-spacing: -0.01em; }
+body.v2 .mc-score { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.03em; }
+body.v2 .mc-row.lose .mc-name, body.v2 .mc-row.lose .mc-score { color: #A4ACA6; font-weight: 600; }
+body.v2 .mc.is-mine { background: linear-gradient(90deg, rgba(200,255,61,.22), transparent 70%); }
+body.v2 .mc.is-mine::before { background: var(--v2-lime); width: 3px; }
+body.v2 img.crest { box-shadow: 0 0 0 1px var(--v2-line); }
+
+/* 順位表：丸い数字をやめて、等幅の数字と細い線で */
+body.v2 .st-card { margin-top: 14px; }
+body.v2 .st-head { padding: 14px 14px 8px; }
+body.v2 .st-head h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
+body.v2 .st-badge { font: 700 10px/1 var(--v2-mono); letter-spacing: .1em; padding: 4px 7px; border-radius: 6px; background: #EEF0EC; color: var(--v2-ink2); }
+body.v2 .st-badge.ok { background: var(--v2-lime); color: var(--v2-ink); }
+body.v2 table.standings { font-size: .82rem; }
+body.v2 table.standings th { font: 600 10px/1 var(--v2-mono); letter-spacing: .08em; color: var(--v2-ink3); padding: 8px 3px; }
+body.v2 table.standings td { padding: 10px 3px; border-top-color: var(--v2-line); font-family: var(--v2-mono); font-size: .8rem; color: var(--v2-ink2); }
+body.v2 table.standings td.team { font-family: inherit; color: var(--v2-ink); }
+body.v2 table.standings td.pts { font-family: inherit; font-size: 1.05rem; font-weight: 800; color: var(--v2-ink); }
+body.v2 table.standings th:first-child, body.v2 table.standings td:first-child { padding-left: 12px; }
+body.v2 table.standings th:last-child, body.v2 table.standings td:last-child { padding-right: 14px; }
+body.v2 table.standings td.rank { width: 26px; }
+body.v2 .rank-no { width: auto; height: auto; border-radius: 0; background: none !important; color: var(--v2-ink) !important; font: 700 .85rem/1 var(--v2-mono); }
+body.v2 tr.advance td.rank { box-shadow: inset 3px 0 0 var(--v2-lime); }
+body.v2 table.standings tr.mine td { background: rgba(200,255,61,.18); }
+body.v2 .st-team span { max-width: 10.5em; }
+body.v2 .st-note { font-size: .72rem; color: var(--v2-ink2); border-top: 1px solid var(--v2-line); padding-top: 10px; }
+body.v2 .st-note i { background: var(--v2-lime); border-radius: 2px; box-shadow: 0 0 0 1px #9cc72a; }
+body.v2 .tie-mark { border-radius: 4px; font-family: var(--v2-mono); }
+
+/* トーナメント */
+body.v2 .podium .p .r { border-radius: 8px; font-family: var(--v2-mono); }
+body.v2 .podium .p.r1 .r { background: var(--v2-lime); color: var(--v2-ink); }
+
+/* セクション見出し・チーム */
+body.v2 .group-title, body.v2 .section-title { font: 600 11px/1.4 var(--v2-mono); letter-spacing: .14em; color: var(--v2-ink2); text-transform: uppercase; }
+body.v2 .tm { box-shadow: none; }
+
+/* 下のタブ：白い板・細い線・選んだものは黒 */
+body.v2 .bottom-nav { background: rgba(255,255,255,.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--v2-line); box-shadow: 0 8px 30px -12px rgba(11,13,12,.25); }
+body.v2 .updated, body.v2 .refresh-fab { box-shadow: 0 8px 24px -10px rgba(11,13,12,.45); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.v2 { --v2-bg: #0E110F; --v2-card: #151A17; --v2-line: #252C28; --v2-ink: #EEF2EF; --v2-ink2: #A2ADA6; --v2-ink3: #78837C; }
+  :root:not([data-theme="light"]) body.v2 .hero { background: radial-gradient(120% 140% at 100% 0%, #24331a 0%, #151A17 60%); border: 1px solid var(--v2-line); }
+  :root:not([data-theme="light"]) body.v2 .myteam { background: #1c231f; border-color: var(--v2-line); }
+  :root:not([data-theme="light"]) body.v2 .rank-no { color: var(--v2-ink) !important; }
+  :root:not([data-theme="light"]) body.v2 .st-badge { background: #1f2622; }
+  :root:not([data-theme="light"]) body.v2 .bottom-nav { background: rgba(21,26,23,.92); }
+  :root:not([data-theme="light"]) body.v2 .mc-row.lose .mc-name, :root:not([data-theme="light"]) body.v2 .mc-row.lose .mc-score { color: #6c766f; }
+}
+/* v2 の調整：日本語の見出しは字間を詰める・二重の枠をやめる・忘れ物は下の帯にまとめる */
+body.v2 .day-head { font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--v2-ink2); }
+body.v2 .hero-meta .lost-pill { display: none; }
+body.v2 .sp-track { border: 0; background: transparent; }
+body.v2 .lost-bar { border-color: #E6EBC9; background: #FBFDF2; }

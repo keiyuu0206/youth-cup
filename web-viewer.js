@@ -30,6 +30,9 @@ function listenPhotos(onChange) {
 
 export async function viewer(root, slug, opts = {}) {
   const open = !!opts.open; // 一般公開のページ（忘れ物・要項・駐車券は出さない）
+  // 新しい見た目（試し）：?ui=2 で切り替え、?ui=1 で元に戻す（この端末で覚える）。データは変えない
+  try { const q = new URLSearchParams(location.search).get('ui'); if (q === '1' || q === '2') store.set('viewer:ui', q); } catch { /* そのまま */ }
+  document.body.classList.toggle('v2', store.get('viewer:ui', '1') === '2');
   let data = null;
   let lastLoaded = null;
   let scrolledOnce = false;
