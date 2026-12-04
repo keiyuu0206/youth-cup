@@ -2261,8 +2261,10 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
 .swap-pick { max-height: 55vh; overflow-y: auto; }
 
 /* 棄権で空いた枠のトレーニングマッチ（TM） */
-.flag.flag-tm { background: #1c1c1e; color: #fff; letter-spacing: .08em; }
-.mc-st.st-tm { color: var(--ink-2); }
+.flag.flag-tm { background: #1c1c1e; color: #fff; }
+.mc.mc-tm { border: 1.5px dashed #b9b9b4; background: #fafaf7; }
+.mc-tm-note { margin: 8px 0 0; padding: 7px 10px; border-radius: 10px; background: #efefea; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+.mc-st.st-tm { color: var(--ink-2); font-weight: 700; }
 .dash-kv.dash-tm { align-items: center; }
 .dash-kv.dash-tm span { flex: 1 1 auto; min-width: 0; color: var(--ink); line-height: 1.4; }
 .dash-kv.dash-tm small { color: var(--ink-2); }

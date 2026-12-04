@@ -68,7 +68,7 @@ export function sideInfo(m, side, cat, cache = {}) {
   const id = side === 'home' ? m.home_team_id : m.away_team_id;
   if (tmSide(m, cat) === side) {
     const opp = ((cat && cat.tm_opp) || {})[m.id];
-    if (!opp) return { team: null, text: TM_NAME, placeholder: true, tm: true };
+    if (!opp) return { team: null, text: '練習試合の相手（当日お知らせします）', placeholder: true, tm: true };
     const same = Object.values(tm).find((x) => x.name === opp); // 大会に出ているチームならロゴも出す
     return { team: same || { name: opp }, text: opp, placeholder: false, tm: true };
   }
@@ -86,7 +86,7 @@ export function winnerSide(m) {
 }
 
 export function statusOf(m, cat, tournament) {
-  if (tmSide(m, cat)) return { key: 'tm', label: ((cat.tm_opp || {})[m.id]) ? 'トレーニングマッチ' : '相手は当日調整', cls: 'st-tm' };
+  if (tmSide(m, cat)) return { key: 'tm', label: '順位に関係なし', cls: 'st-tm' };
   if (m.status === 'confirmed') return { key: 'confirmed', label: '終了', cls: 'done' };
   if (m.status === 'provisional') return { key: 'provisional', label: '結果待ち', cls: 'wait' };
   const today = todayStr();
@@ -205,15 +205,21 @@ export function matchCard(m, cat, ctx) {
     ? h('span', { class: 'mc-st live' }, h('i', { class: 'dot pulse' }), '試合中')
     : h('span', { class: `mc-st ${st.cls}` }, st.label);
 
-  return h('article', { class: `mc${mineMatch ? ' is-mine' : ''}`, 'aria-label': `${m.label} ${sideInfo(m, 'home', cat, cache).text} 対 ${sideInfo(m, 'away', cat, cache).text}` },
+  // TMの試合：なぜ練習試合なのかを1行で添える
+  const tmS = tmSide(m, cat);
+  const tmNote = tmS ? (() => {
+    const gone = (cache.teams || teamMap(cat))[tmS === 'home' ? m.home_team_id : m.away_team_id];
+    return h('p', { class: 'mc-tm-note' }, `${gone ? gone.name : '対戦チーム'}の欠場のため、練習試合（トレーニングマッチ）を行います。結果は順位に入りません。`);
+  })() : null;
+  return h('article', { class: `mc${mineMatch ? ' is-mine' : ''}${tmS ? ' mc-tm' : ''}`, 'aria-label': `${m.label} ${sideInfo(m, 'home', cat, cache).text} 対 ${sideInfo(m, 'away', cat, cache).text}` },
     h('div', { class: 'mc-meta' },
       h('span', { class: 'mc-court' }, courtName(cat.config, m.court)),
       h('span', null, m.label),
-      tmSide(m, cat) ? h('span', { class: 'flag flag-tm' }, 'TM') : m.forfeit && showScore ? h('span', { class: 'flag' }, '不戦勝') : null,
+      tmSide(m, cat) ? h('span', { class: 'flag flag-tm' }, 'トレーニングマッチ') : m.forfeit && showScore ? h('span', { class: 'flag' }, '不戦勝') : null,
       m.time_changed ? h('span', { class: 'flag changed' }, '時間変更') : null,
       m.corrected && m.status === 'confirmed' ? h('span', { class: 'flag', title: '確定した後に、結果（得点）が訂正されました' }, '結果訂正') : null,
       status),
-    row('home'), row('away'));
+    row('home'), row('away'), tmNote);
 }
 
 export function scheduleView(cat, ctx, filter = () => true) {
