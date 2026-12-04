@@ -2079,15 +2079,9 @@ a.outline-btn { text-decoration: none; color: #fff; }
 .cat-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--age, transparent); }
 .cat-card .cat-top .age-badges.md .age-badge { font-size: 1.1rem; }
 .sc-thead .age-badges { margin-bottom: 2px; }
-/* 大会の画面の上：いま開いている大会とカテゴリ */
-.ident-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; margin-bottom: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--age, var(--line)); }
-.ident-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
-.ident-text { display: grid; min-width: 0; }
-.ident-text strong { font-size: 1.1rem; line-height: 1.35; overflow-wrap: anywhere; }
-.ident-text span { font-size: 0.82rem; color: var(--ink-2); }
-.ident-now { display: flex; align-items: center; gap: 8px; }
-.ident-now > span { font-size: 0.78rem; font-weight: 700; color: var(--ink-2); }
-@media print { .ident-bar { display: none; } }
 .scope-list .check .age-badges { margin-right: 6px; display: inline-flex; vertical-align: middle; }
 .age-badges.sm .age-badge { font-size: 0.8rem; padding: 1px 7px; border-radius: 6px; }
 .site-head h1 .age-badges { display: inline-flex; margin-right: 8px; vertical-align: 0.1em; flex-wrap: nowrap; }
+.hero-top .age-badges { margin-bottom: 6px; }
+.ol-main .age-badges { margin: 2px 0; }
+.t-title .row .age-badges { margin: 0; }

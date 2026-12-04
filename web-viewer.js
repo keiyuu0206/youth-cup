@@ -2,7 +2,7 @@ import { api } from './web-api.js';
 import { printParking } from './web-print.js';
 import { outlineWeb } from './web-outline.js';
 import { drawPoster, drawStandingsImage } from './web-poster.js';
-import { h, mount, store, poller, formatDate, toHHMM, icon, sheet, todayStr, nowMin, manualLink, markFetched, refreshButton, saveImages, mapUrl } from './web-ui.js';
+import { h, mount, store, poller, formatDate, toHHMM, icon, sheet, todayStr, nowMin, manualLink, markFetched, refreshButton, saveImages, mapUrl, catBadges } from './web-ui.js';
 import { scheduleView, standingsView, bracketView, teamsView, teamMap, sideInfo, codeMap, winnerSide, crest, courtName, matchLength, matchLengthFor, statusOf, dayOf, dayTotal, dayLabel, dayDate, todayIndex, absMin, setRefereeMode, refereeMode } from './web-views.js';
 
 // 一般公開のページで、クラブのサイト（Wix）から届くチームの写真（チームマスタの番号・チーム名 → 写真のURL）
@@ -96,7 +96,7 @@ export async function viewer(root, slug, opts = {}) {
     const hero = h('header', { class: 'hero' }, h('div', { class: 'wrap' },
       h('div', { class: 'hero-top' },
         t.logo ? h('img', { class: 'hero-logo', src: t.logo, alt: '' }) : null,
-        h('div', null, h('h1', null, t.name))),
+        h('div', null, catBadges(data.categories, { size: 'lg', fallbackName: t.name }), h('h1', null, t.name))),
       h('div', { class: 'hero-meta' },
         t.date ? h('span', null, icon('calendar'), dateRange(t, data.categories)) : null,
         t.venue ? (mapUrl(t) ? h('a', { class: 'venue-link', href: mapUrl(t), target: '_blank', rel: 'noopener', title: 'Googleマップで開く' }, icon('pin'), t.venue, h('span', { class: 'map-pill' }, '地図'))
@@ -479,9 +479,10 @@ export async function openList(root) {
   const card = (t) => h('a', { class: `ol-card${t.status === 'live' ? ' is-live' : ''}`, href: `/open/${t.id}` },
     t.logo ? h('img', { class: 'ol-logo', src: t.logo, alt: '' }) : h('span', { class: 'ol-logo ol-nologo', 'aria-hidden': 'true' }, icon('trophy')),
     h('span', { class: 'ol-main' },
+      catBadges(t.categories, { size: 'md', fallbackName: t.name }),
       h('strong', null, t.name),
       h('span', { class: 'ol-meta' }, period(t), t.venue ? `　${t.venue}` : ''),
-      t.categories.length ? h('span', { class: 'ol-cats' }, t.categories.map((c) => h('span', null, c))) : null),
+      null),
     t.status === 'live' ? h('span', { class: 'state-pill live' }, h('i', { class: 'dot pulse' }), '開催中') : h('span', { class: 'ol-go', 'aria-hidden': 'true' }, '›'));
   const section = (title, items) => (items.length ? h('section', { class: 'ol-sec' }, h('h2', null, title), h('div', { class: 'ol-list' }, items.map(card))) : null);
   mount(root, h('main', { class: 'wrap open-list' },

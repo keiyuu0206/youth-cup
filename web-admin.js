@@ -4,7 +4,7 @@ import { openSnsChooser } from './web-poster.js';
 import { PREFS, parseLine, buildIndex, matchRow, teamName, splitSuffix, normKey, looseKey } from './web-teammaster.js';
 import { openPrintDialog, printParking, periodText as printPeriod } from './web-print.js';
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
-import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, ageOf, nameCounts } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts } from './web-ui.js';
 import { openReportLink } from './web-report.js';
 import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView } from './web-views.js';
 
@@ -928,7 +928,7 @@ async function listView(root, navigate) {
     const pct = c.match_count ? Math.round((c.done_count / c.match_count) * 100) : 0;
     const step = !c.team_count ? 'チームを登録しましょう' : !c.match_count ? '組み分けと日程を作りましょう' : c.done_count === c.match_count ? 'すべての試合が確定' : `確定 ${c.done_count} / ${c.match_count} 試合`;
     return h('button', { class: 'cat-card', type: 'button', style: `--age:${ageColor(c.name)}`, onclick: () => openCategory(t, c) },
-      h('div', { class: 'cat-top' }, ageOf(c.name) ? catBadges([c], { size: 'md' }) : h('strong', null, c.name),
+      h('div', { class: 'cat-top' }, h('strong', null, c.name),
         c.pending_count ? h('span', { class: 'tag alert' }, `仮登録 ${c.pending_count}`) : null),
       h('div', { class: 'cat-meta' }, `${c.team_count}チーム`, h('span', null, FORMAT_LABEL[c.format] || '')),
       c.match_count ? h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: { width: `${pct}%` } })) : null,
@@ -940,11 +940,10 @@ async function listView(root, navigate) {
     h('a', { class: 't-head', href: `/admin/t/${t.id}`, onclick: (e) => { e.preventDefault(); navigate(`/admin/t/${t.id}`); } },
       t.logo ? h('img', { class: 't-logo', src: t.logo, alt: '' }) : h('span', { class: 't-logo ph' }, icon('ball')),
       h('div', { class: 't-title' },
-        h('div', { class: 'row', style: { gap: '6px' } }, stateBadge(t.status),
+        h('div', { class: 'row', style: { gap: '6px' } }, catBadges(t.categories, { size: 'md', fallbackName: t.name }), stateBadge(t.status),
           isSuperUser() || isViewer() ? h('span', { class: 'tag owner' }, ownerLabel(t)) : null,
           t.shared ? h('span', { class: 'tag shared' }, '共有（閲覧・コピーのみ）') : null,
           isSuperUser() && t.shared_with ? h('span', { class: 'tag shared' }, t.shared_with === 'all' ? '地域管理者に共有中（全員）' : `地域管理者に共有中（${t.shared_with.length}人）`) : null),
-        catBadges(t.categories, { size: 'lg', fallbackName: t.name }),
         h('h2', null, t.name),
         dupOf(t) > 1 ? h('p', { class: 'tc-dup' }, '同じ名前の大会があります。カテゴリと日付で確かめてください') : null,
         h('div', { class: 't-meta' },
@@ -960,8 +959,10 @@ async function listView(root, navigate) {
   // 地域管理者：全体管理者から共有された大会は、自分の大会とは分けて表示する
   const sharedList = tournaments.filter((t) => t.shared);
   const own = tournaments.filter((t) => !t.shared);
-  const live = own.filter((t) => t.status !== 'finished');
-  const done = own.filter((t) => t.status === 'finished');
+  // 日付順：これからの大会は日付の近い順、終了した大会は新しい順
+  const byDate = (a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999'));
+  const live = own.filter((t) => t.status !== 'finished').sort(byDate);
+  const done = own.filter((t) => t.status === 'finished').sort((a, b) => byDate(b, a));
   mount(root,
     adminHeader('大会運営', navigate, false),
     h('main', { class: 'wrap wide', style: { marginTop: '20px' } },
@@ -1025,6 +1026,23 @@ async function tournamentView(root, id, navigate) {
   if (new URLSearchParams(location.search).get('add')) {
     history.replaceState(null, '', location.pathname);
     addCategory();
+  } else askLiveToday();
+
+  // 大会当日なのに「準備中」「公開中」のままのとき、「開催中」に切り替えるか確認する（1日1回だけ聞く）
+  async function askLiveToday() {
+    const t = data && data.tournament;
+    if (!t || !ME || ME.role === 'operator' || ME.role === 'viewer' || ro()) return;
+    if (t.status !== 'draft' && t.status !== 'published') return;
+    const today = todayStr();
+    if (!t.date || today < t.date || today > (t.end_date || t.date)) return;
+    const key = `a:${id}:liveAsk`;
+    if (store.get(key) === today) return;
+    store.set(key, today);
+    const msg = t.status === 'draft'
+      ? '今日は大会の当日ですが、まだ「準備中」です。「開催中」にすると、保護者の閲覧ページも開けるようになり、日程・組み合わせは固定されます（結果の登録や時間の調整はできます）。'
+      : '今日は大会の当日ですが、まだ「公開中」です。「開催中」に切り替えますか？ 組み合わせは固定されます（結果の登録や時間の調整はできます）。';
+    if (!(await confirmDialog('「開催中」に切り替えますか？', msg, '開催中にする'))) return;
+    if (await run(() => api('PATCH', `/api/admin/tournaments/${id}`, { status: 'live' }), '「開催中」にしました')) await reload();
   }
 
   // 自動更新はしない（「更新」ボタンで読み込む）。5分以上たって画面に戻ってきたときだけ、入力中でなければ1回確認する
@@ -1202,17 +1220,6 @@ async function tournamentView(root, id, navigate) {
     form();
   }
 
-  // どの大会・どのカテゴリを開いているかを、いつも上に大きく出す（同じ名前の大会の取り違え防止）
-  function identBar(t, cat) {
-    return h('div', { class: 'ident-bar', style: cat ? `--age:${ageColor(cat.name, data.categories.indexOf(cat))}` : null },
-      h('div', { class: 'ident-main' },
-        catBadges(data.categories, { size: 'lg', fallbackName: t.name }),
-        h('div', { class: 'ident-text' },
-          h('strong', null, t.name),
-          h('span', null, [periodText(t), t.venue].filter(Boolean).join('　'))),
-      cat && data.categories.length > 1 ? h('div', { class: 'ident-now' }, h('span', null, '表示中'), catBadges([cat], { size: 'lg' })) : null));
-  }
-
   // 大会の状況をひと目で：確定した試合・承認待ち・次の試合・予定との差（全カテゴリの合計）
   function statsStrip(t) {
     const all = data.categories.flatMap((c) => c.matches.map((m) => ({ m, c })));
@@ -1243,7 +1250,6 @@ async function tournamentView(root, id, navigate) {
         h('div', { class: 'admin-layout split' },
           foldAside(isOp() ? h('aside', { class: 'no-print' }, opPanel(t, cat), sharePanel(t), lostPanel()) : h('aside', { class: 'no-print' }, readOnly(infoPanel(t)), statusPanel(t), readOnly(refereePanel(t, cat)), sharePanel(t), isSuperUser() ? regionSharePanel(t) : null, outlinePanel(t), readOnly(lostPanel()), readOnly(parkingPanel(t)), readOnly(sponsorPanel()), backupPanel(t))),
           h('div', null,
-            identBar(t, cat),
             statsStrip(t),
             h('div', { class: 'row no-print' },
               h('div', { class: 'chips', style: { flex: 1 } },
