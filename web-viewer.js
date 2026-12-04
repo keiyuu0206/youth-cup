@@ -31,7 +31,11 @@ function listenPhotos(onChange) {
 // 見た目：新しい見た目（v2）が標準。?ui=1 で前の見た目、?ui=2 で新しい見た目に戻す（この端末で覚える）。データは変えない
 function applyLook() {
   try { const q = new URLSearchParams(location.search).get('ui'); if (q === '1' || q === '2') store.set('viewer:ui', q); } catch { /* そのまま */ }
-  document.body.classList.toggle('v2', store.get('viewer:ui', '2') !== '1');
+  const v2 = store.get('viewer:ui', '2') !== '1';
+  document.body.classList.toggle('v2', v2);
+  // 画面の一番上（時計・電波の部分）の色：ヘッダーと同じ黒に
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', v2 ? '#0B0D0C' : '#0f7b4a');
 }
 
 export async function viewer(root, slug, opts = {}) {
@@ -147,17 +151,19 @@ export async function viewer(root, slug, opts = {}) {
       refreshButton(() => load(), { withNav: true }),
       open ? null : h('p', { class: 'manual-row' }, manualLink('parents', '使い方（保護者マニュアル）')));
 
-    const pickTeam = () => openTeamPicker(cat, ctx.myTeam, (id) => {
+    const setTeam = (id) => {
       store.set(myKey(), id);
       if (id && st.filter === 'all') { st.filter = 'mine'; store.set(`${open ? 'o' : 'v'}:${slug}:filter`, 'mine'); }
       if (!id && st.filter === 'mine') st.filter = 'all';
       render();
-    });
+    };
+    const pickTeam = () => openTeamPicker(cat, ctx.myTeam, setTeam);
+    const clearTeam = () => setTeam(null);
 
     function renderBody() {
       const blocks = [];
       if (st.tab === 'schedule') {
-        blocks.push(myTeamCard(cat, ctx, pickTeam));
+        blocks.push(myTeamCard(cat, ctx, pickTeam, clearTeam));
         blocks.push(toolbar());
         if (st.searchOpen) blocks.push(searchBox());
         const q = st.query.trim();
@@ -323,7 +329,7 @@ function refereeLegend() {
     : [h('span', { class: 'ref-mark half' }, '前審'), '前半の審判　', h('span', { class: 'ref-mark half' }, '後審'), '後半の審判']);
 }
 
-function myTeamCard(cat, ctx, onPick) {
+function myTeamCard(cat, ctx, onPick, onClear) {
   const team = ctx.cache.teams[ctx.myTeam];
   if (!team) {
     return h('button', { class: 'myteam-cta', type: 'button', onclick: onPick }, icon('star'),
@@ -357,7 +363,9 @@ function myTeamCard(cat, ctx, onPick) {
       h('div', null, h('strong', null, team.name), h('div', { class: 'muted small' },
         [team.group_label ? `${team.group_label}組` : null, done.length ? `${record.w}勝 ${record.d}分 ${record.l}敗` : null].filter(Boolean).join('  '))),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'link-btn', type: 'button', onclick: onPick }, '変更')),
+      h('span', { class: 'myteam-btns' },
+        h('button', { class: 'link-btn', type: 'button', onclick: onPick }, '変更'),
+        onClear ? h('button', { class: 'link-btn', type: 'button', onclick: onClear, 'aria-label': '自チームの選択を解除する' }, '解除') : null)),
     nextEl);
 }
 
@@ -369,10 +377,11 @@ function openTeamPicker(cat, current, onDone) {
       const list = h('div');
       const draw = () => mount(list,
         cat.teams.filter((t) => !query || t.name.includes(query)).map((t) => h('button', { class: 'pick', type: 'button', 'aria-current': String(t.id === current),
-          onclick: () => { close(); onDone(t.id); } }, crest(t, 32), t.name, t.group_label ? h('span', { class: 'g' }, `${t.group_label}組`) : null)),
-        current ? h('button', { class: 'pick', type: 'button', style: { color: 'var(--ink-2)' }, onclick: () => { close(); onDone(null); } }, '選択を解除する') : null);
+          onclick: () => { close(); onDone(t.id); } }, crest(t, 32), t.name, t.group_label ? h('span', { class: 'g' }, `${t.group_label}組`) : null)));
       draw();
       return [
+        // 選んでいるときは、解除のボタンを一番上に（探す欄やチームの一覧より先に）
+        current ? h('button', { class: 'pick pick-clear', type: 'button', onclick: () => { close(); onDone(null); } }, '自チームの選択を解除する') : null,
         cat.teams.length > 10 ? h('div', { class: 'search', style: { marginTop: 0, marginBottom: '6px' } }, icon('search'),
           h('input', { type: 'search', placeholder: 'チーム名で探す', 'aria-label': 'チーム名で探す', oninput: (e) => { query = e.target.value.trim(); draw(); } })) : null,
         list,

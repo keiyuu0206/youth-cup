@@ -2243,3 +2243,17 @@ body.v2 .outline-btn .ico { color: var(--v2-lime); }
   :root:not([data-theme="light"]) body.v2 .hero { background: #050606; border-bottom: 1px solid var(--v2-line); }
   :root:not([data-theme="light"]) body.v2 .map-pill, :root:not([data-theme="light"]) body.v2 .state-pill { background: rgba(255,255,255,.12); color: #fff; }
 }
+
+/* v2 ヘッダーの質感：黒の中に細かいざらつき（布やアスファルトのような）を薄く重ねる */
+body.v2 .hero { background-color: #0B0D0C; background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,255,61,.07), transparent 60%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85 .35' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.6 -0.95'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: auto, 220px 220px; }
+/* 一番上（時計・電波の部分）まで黒に：ページの下地を黒にして、中身の部分だけ明るい色にする */
+html:has(body.v2) { background: #0B0D0C; overflow-x: clip; }
+body.v2 { background-color: #0B0D0C; overflow-x: clip; }
+body.v2 #app { background: var(--v2-bg); min-height: 100vh; min-height: 100dvh; overflow-x: clip; }
+/* 自チームのカード：「変更」「解除」を黒地でも見えるボタンに */
+body.v2 .myteam .link-btn, .myteam .myteam-btns .link-btn { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: .78rem; }
+.myteam-btns { display: flex; gap: 6px; flex: none; }
+body:not(.v2) .myteam .myteam-btns .link-btn { border-color: var(--line); color: var(--turf); }
+.pick.pick-clear { justify-content: center; color: var(--live, #c62828); font-weight: 700; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; }
+/* ヘッダーの質感：細かな縦の筋（黒い布のような）を薄く */
+body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,255,61,.06), transparent 60%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.09 .03' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0'/%3E%3C/feComponentTransfer%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .13 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: auto, 150px 150px; }
