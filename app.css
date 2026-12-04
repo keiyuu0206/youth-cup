@@ -2208,3 +2208,25 @@ body.v2 .day-head { font-family: inherit; font-size: 12px; font-weight: 700; let
 body.v2 .hero-meta .lost-pill { display: none; }
 body.v2 .sp-track { border: 0; background: transparent; }
 body.v2 .lost-bar { border-color: #E6EBC9; background: #FBFDF2; }
+/* v2 のヘッダー：丸みと飾りの線をやめ、白い平らな帯にして高さを詰める */
+body.v2 .hero { margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 14px) 0 12px; border-radius: 0; background: var(--v2-card); color: var(--v2-ink); border-bottom: 1px solid var(--v2-line); box-shadow: none; }
+body.v2 .hero::before, body.v2 .hero::after, body.v2 .hero-top::before { display: none; }
+body.v2 .hero .wrap { padding-left: 16px; padding-right: 16px; }
+body.v2 .hero-top { align-items: center; gap: 10px; }
+body.v2 .hero-logo { width: 40px; height: 40px; border-radius: 10px; box-shadow: 0 0 0 1px var(--v2-line); }
+body.v2 .hero-top .age-badges { margin: 0 0 2px; }
+body.v2 .hero-top .age-badge { font-size: .75rem; padding: 0 7px; }
+body.v2 .hero h1 { font-size: 1.15rem; }
+body.v2 .hero-meta { margin-top: 8px; gap: 4px 10px; font-size: .76rem; color: var(--v2-ink2); }
+body.v2 .hero-meta .ico { opacity: .7; }
+body.v2 .venue-link { color: var(--v2-ink2); }
+body.v2 .map-pill { background: #EEF0EC; color: var(--v2-ink); }
+body.v2 .state-pill { background: #EEF0EC; color: var(--v2-ink2); }
+body.v2 .state-pill.live { background: var(--v2-live); color: #fff; }
+body.v2 .hero-actions { margin-top: 10px; }
+body.v2 .outline-btn { min-height: 32px; padding: 0 12px; font-size: .76rem; background: var(--v2-card); border: 1px solid var(--v2-line); color: var(--v2-ink); }
+body.v2 .outline-btn .ico { color: var(--v2-ink); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.v2 .hero { background: var(--v2-card); border: 0; border-bottom: 1px solid var(--v2-line); }
+  :root:not([data-theme="light"]) body.v2 .map-pill, :root:not([data-theme="light"]) body.v2 .state-pill { background: #1f2622; color: var(--v2-ink); }
+}
