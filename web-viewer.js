@@ -28,11 +28,15 @@ function listenPhotos(onChange) {
   if (window.parent !== window) window.parent.postMessage({ type: 'infinex:ready' }, '*');
 }
 
+// 見た目：新しい見た目（v2）が標準。?ui=1 で前の見た目、?ui=2 で新しい見た目に戻す（この端末で覚える）。データは変えない
+function applyLook() {
+  try { const q = new URLSearchParams(location.search).get('ui'); if (q === '1' || q === '2') store.set('viewer:ui', q); } catch { /* そのまま */ }
+  document.body.classList.toggle('v2', store.get('viewer:ui', '2') !== '1');
+}
+
 export async function viewer(root, slug, opts = {}) {
   const open = !!opts.open; // 一般公開のページ（忘れ物・要項・駐車券は出さない）
-  // 新しい見た目（試し）：?ui=2 で切り替え、?ui=1 で元に戻す（この端末で覚える）。データは変えない
-  try { const q = new URLSearchParams(location.search).get('ui'); if (q === '1' || q === '2') store.set('viewer:ui', q); } catch { /* そのまま */ }
-  document.body.classList.toggle('v2', store.get('viewer:ui', '1') === '2');
+  applyLook();
   let data = null;
   let lastLoaded = null;
   let scrolledOnce = false;
@@ -467,6 +471,7 @@ function snsMode(t, cat, ctx) {
 // ===== 一般公開：大会の一覧（クラブのサイトに埋め込む）=====
 // 開催中 → これから → 過去（年ごと）の順に並べる。各大会は /open/<公開用のID> へ
 export async function openList(root) {
+  applyLook();
   mount(root, skeleton());
   let list;
   try { list = (await api('GET', '/api/open/tournaments')).tournaments || []; }
