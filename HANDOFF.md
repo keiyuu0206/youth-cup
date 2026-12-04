@@ -249,3 +249,4 @@
 - 結果・順位は従来どおり不戦勝（forfeitScore）。表示だけを変える：負け側（棄権チーム）を「トレーニングマッチ」、旗「TM」、状態「相手は当日調整」、スコアは出さない。
 - settings.tm[categoryId] = [teamId]。各カテゴリの出力に tm_teams を付ける（公開・関係者・管理）。web-views.js の tmSide / sideInfo / statusOf で表示を切り替えるので、PDF・SNS画像なども sideInfo 経由で同じ表示になる。
 - POST /api/admin/categories/:cid/tm（teamId, on）。棄権の取り消し（↶ 1つ前に戻す）で TM の記録も外す。
+- TMの相手：ダッシュボードの「試合の進み具合」にTMの試合が並び、［相手を登録／相手を変更］で大会のチームから選ぶか名前を入れる。settings.tmOpp[matchId] = 名前、カテゴリの出力に tm_opp。POST /api/admin/matches/:id/tm-opponent（name、空で「相手は当日調整」に戻す）。表示だけで順位には入らない。

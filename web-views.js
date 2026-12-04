@@ -66,7 +66,12 @@ export function tmSide(m, cat) {
 export function sideInfo(m, side, cat, cache = {}) {
   const tm = cache.teams || teamMap(cat);
   const id = side === 'home' ? m.home_team_id : m.away_team_id;
-  if (tmSide(m, cat) === side) return { team: null, text: TM_NAME, placeholder: true, tm: true };
+  if (tmSide(m, cat) === side) {
+    const opp = ((cat && cat.tm_opp) || {})[m.id];
+    if (!opp) return { team: null, text: TM_NAME, placeholder: true, tm: true };
+    const same = Object.values(tm).find((x) => x.name === opp); // 大会に出ているチームならロゴも出す
+    return { team: same || { name: opp }, text: opp, placeholder: false, tm: true };
+  }
   if (id && tm[id]) return { team: tm[id], text: tm[id].name, placeholder: false };
   const ref = side === 'home' ? m.home_ref : m.away_ref;
   return { team: null, text: refText(ref, cache.codes || codeMap(cat)), placeholder: true };
@@ -81,7 +86,7 @@ export function winnerSide(m) {
 }
 
 export function statusOf(m, cat, tournament) {
-  if (tmSide(m, cat)) return { key: 'tm', label: '相手は当日調整', cls: 'st-tm' };
+  if (tmSide(m, cat)) return { key: 'tm', label: ((cat.tm_opp || {})[m.id]) ? 'トレーニングマッチ' : '相手は当日調整', cls: 'st-tm' };
   if (m.status === 'confirmed') return { key: 'confirmed', label: '終了', cls: 'done' };
   if (m.status === 'provisional') return { key: 'provisional', label: '結果待ち', cls: 'wait' };
   const today = todayStr();

@@ -288,7 +288,7 @@ const isSuper = (user) => user && user.role === 'super';
 const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/], ['PATCH', /^\/api\/admin\/lost\/[^/]+$/], ['DELETE', /^\/api\/admin\/lost\/[^/]+$/],
   // 当日の運営：大会の画面の表示、時間の調整・元に戻す、時間をずらす、組み合わせ・左右の入れ替え、節の番号、チームの棄権
   ['GET', /^\/api\/admin\/tournaments\/[^/]+$/], ['GET', /^\/api\/admin\/categories\/[^/]+\/retime\/history$/],
-  ['POST', /^\/api\/admin\/categories\/[^/]+\/(retime|retime\/undo|delay|move|renumber|withdraw|tm)$/], ['POST', /^\/api\/admin\/matches\/[^/]+\/flip$/],
+  ['POST', /^\/api\/admin\/categories\/[^/]+\/(retime|retime\/undo|delay|move|renumber|withdraw|tm)$/], ['POST', /^\/api\/admin\/matches\/[^/]+\/(flip|tm-opponent)$/],
   // 試合ごとの結果報告のリンク（発行・一覧・取り消し）
   ['POST', /^\/api\/admin\/matches\/[^/]+\/report-link$/],
   // 参加費・領収書（受領の登録・領収書の発行・取消・再発行）。金額の既定・発行元の設定は管理者だけ
@@ -623,7 +623,7 @@ async function publicPayload(db, t, level) {
         config: stripConfig(c.config),
         teams: c.teams.map(({ id, name, base_name, short_name, logo, group_label, master_id }) => ({ id, name, base_name, short_name, logo: t.show_logo ? logoUrl('team', id, logo) : null, group_label, master_id: master_id || null })),
         matches: c.matches.map((m) => maskMatch(m, 'public')),
-        tm_teams: tmOf(settings, c.id),
+        tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches),
       })),
     };
   }
@@ -638,7 +638,7 @@ async function publicPayload(db, t, level) {
       config: stripConfig(c.config),
       teams: c.teams.map(({ id, name, short_name, logo, group_label }) => ({ id, name, short_name, logo: t.show_logo ? logoUrl('team', id, logo) : null, group_label })),
       matches: c.matches.map((m) => maskMatch(m, level)),
-      tm_teams: tmOf(settings, c.id),
+      tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches),
     })),
   };
 }
@@ -1065,7 +1065,7 @@ route('GET', '/api/admin/tournaments/:id', async ({ db, params, url, user }) => 
   const out = cats.map((c) => {
     const len = matchLength(c.config);
     const names = Object.fromEntries(c.teams.map((x) => [x.id, x.name]));
-    return { ...c, warnings: scheduleWarnings(c.config, c.matches, (id) => names[id] || '未定'), matchLength: len, tm_teams: tmOf(readSettings(t), c.id) };
+    return { ...c, warnings: scheduleWarnings(c.config, c.matches, (id) => names[id] || '未定'), matchLength: len, tm_teams: tmOf(readSettings(t), c.id), tm_opp: tmOppOf(readSettings(t), c.matches) };
   });
   const sponsors = await listSponsors(db, t.id, true);
   const settings = readSettings(t);
@@ -1692,6 +1692,8 @@ async function liveSwap(db, c, t, b) {
 const withdrawnOf = (settings, cid) => ((settings.withdrawn || {})[cid] || []);
 // 棄権したチームのうち、空いた試合を「トレーニングマッチ（TM）」として表示するチーム（順位は不戦勝のまま）
 const tmOf = (settings, cid) => ((settings.tm || {})[cid] || []);
+// TMの相手（試合ID → 相手チーム名）。そのカテゴリの試合の分だけ出す
+const tmOppOf = (settings, matches) => Object.fromEntries(matches.filter((m) => (settings.tmOpp || {})[m.id]).map((m) => [m.id, settings.tmOpp[m.id]]));
 function forfeitPlan(c, matches, withdrawn, onlyTeam) {
   const [w, l] = c.config.forfeitScore || [3, 0];
   const out = [];
@@ -1749,6 +1751,22 @@ route('POST', '/api/admin/categories/:cid/tm', async ({ req, db, params, user })
   if (!withdrawnOf(settings, c.id).includes(b.teamId)) fail(400, '棄権として登録したチームだけをTMにできます');
   const list = tmOf(settings, c.id).filter((x) => x !== b.teamId);
   await db.prepare('UPDATE tournaments SET settings = ? WHERE id = ?').bind(JSON.stringify({ ...settings, tm: { ...(settings.tm || {}), [c.id]: b.on ? [...list, b.teamId] : list } }), t.id).run();
+  await bump(db, t.id);
+  return json({ ok: true });
+}, 'admin');
+
+// TMの試合の相手を登録する（name が空なら「相手は当日調整」に戻す）。結果・順位は変えない
+route('POST', '/api/admin/matches/:id/tm-opponent', async ({ req, db, params, user }) => {
+  const { m, c, t } = await getMatchCtx(db, params.id, user);
+  if (user.role === 'scorer') fail(403, 'TMの相手の登録は大会の管理者・大会運営者が行います');
+  const b = await body(req);
+  const settings = readSettings(t);
+  const tm = tmOf(settings, c.id);
+  if (!m.forfeit || !tm.includes(m.forfeit === 'home' ? m.away_team_id : m.home_team_id)) fail(400, 'トレーニングマッチの試合ではありません');
+  const name = String(b.name || '').trim().slice(0, 60);
+  const opp = { ...(settings.tmOpp || {}) };
+  if (name) opp[m.id] = name; else delete opp[m.id];
+  await db.prepare('UPDATE tournaments SET settings = ? WHERE id = ?').bind(JSON.stringify({ ...settings, tmOpp: opp }), t.id).run();
   await bump(db, t.id);
   return json({ ok: true });
 }, 'admin');

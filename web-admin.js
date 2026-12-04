@@ -6,7 +6,7 @@ import { openPrintDialog, printParking, periodText as printPeriod } from './web-
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
 import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts } from './web-ui.js';
 import { openReportLink } from './web-report.js';
-import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView } from './web-views.js';
+import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide } from './web-views.js';
 
 const STATUS = {
   draft: { label: '準備中', note: '閲覧ページは非公開です。自由に編集できます。' },
@@ -1173,6 +1173,14 @@ async function tournamentView(root, id, navigate) {
               h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => {
                 if (await run(() => api('POST', `/api/admin/categories/${cat.id}/tm`, { teamId: x.id, on: !on }), on ? 'TMの表示をやめました' : 'トレーニングマッチとして表示します')) await reload();
               } }, on ? 'TMの表示をやめる' : 'トレーニングマッチにする'));
+          })),
+          // TMの試合ごとの相手（決まっていれば登録する）
+          ...(ro() ? [] : all.filter((m) => tmSide(m, cat)).sort((a, b) => absMin(cfg, a) - absMin(cfg, b)).map((m) => {
+            const real = m.forfeit === 'home' ? 'home' : 'away';
+            const opp = (cat.tm_opp || {})[m.id];
+            return h('div', { class: 'dash-kv dash-tm' },
+              h('span', null, h('small', null, `TM　${toHHMM(m.start_min)}　${courtName(cfg, m.court)}`), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
+              h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openTmOpponent(cat, m, nm(m, real), opp) }, opp ? '相手を変更' : '相手を登録'));
           }))),
         card('得点の状況',
           h('div', { class: 'dash-big' }, h('b', null, String(goals)), h('span', null, '点'), h('small', null, played ? `1試合平均 ${(goals / played).toFixed(1)}点` : 'まだ試合がありません')),
@@ -1191,6 +1199,25 @@ async function tournamentView(root, id, navigate) {
         card('最近の結果',
           recent.length ? h('div', { class: 'dash-recent' }, recent.map((m) => h('div', { class: 'dash-m' }, h('span', { class: 'num' }, toHHMM(m.start_min)), h('span', null, `${nm(m, 'home')}`), h('b', { class: 'num' }, scoreText(m)), h('span', null, nm(m, 'away')), m.forfeit ? h('em', null, '不戦勝') : null)))
             : h('p', { class: 'muted small' }, 'まだ確定した試合がありません'))));
+  }
+
+  // ===== トレーニングマッチ（TM）の相手を登録する：大会のチームから選ぶか、名前を入れる =====
+  function openTmOpponent(cat, m, realName, current) {
+    const inp = h('input', { type: 'text', value: current || '', placeholder: '例：〇〇FC', maxlength: 60 });
+    const others = data.categories.flatMap((c) => c.teams.map((x) => x.name)).filter((n, i, a) => n !== realName && a.indexOf(n) === i);
+    const sel = h('select', { onchange: (e) => { if (e.target.value) inp.value = e.target.value; } },
+      h('option', { value: '' }, '大会のチームから選ぶ（任意）'), others.map((n) => h('option', { value: n, selected: n === current }, n)));
+    const dlg = modal({ title: `TMの相手（${toHHMM(m.start_min)} ${courtName(cat.config, m.court)}）`, content: h('div', null,
+      h('p', { style: { marginTop: 0 } }, h('b', null, realName), ' とトレーニングマッチをするチームを登録します。保護者の画面に「TM」と一緒に表示します。順位には入りません。'),
+      h('label', { class: 'field' }, h('span', null, '大会のチームから選ぶ'), sel),
+      h('label', { class: 'field' }, h('span', null, '相手チームの名前（大会に出ていないチームも入れられます）'), inp),
+      h('div', { class: 'actions' },
+        current ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => save('') }, '「相手は当日調整」に戻す') : null,
+        h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => dlg.close() }, 'キャンセル'),
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { if (!inp.value.trim()) return toast('相手チームの名前を入れてください', true); save(inp.value); } }, '登録する'))) });
+    async function save(name) {
+      if (await run(() => api('POST', `/api/admin/matches/${m.id}/tm-opponent`, { name }), name ? 'TMの相手を登録しました' : '「相手は当日調整」に戻しました')) { dlg.close(); await reload(); }
+    }
   }
 
   // ===== 当日の棄権・キャンセル：チームを選び、残りの試合をまとめて相手の不戦勝にする =====

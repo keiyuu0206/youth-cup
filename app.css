@@ -2263,3 +2263,7 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
 /* 棄権で空いた枠のトレーニングマッチ（TM） */
 .flag.flag-tm { background: #1c1c1e; color: #fff; letter-spacing: .08em; }
 .mc-st.st-tm { color: var(--ink-2); }
+.dash-kv.dash-tm { align-items: center; }
+.dash-kv.dash-tm span { flex: 1 1 auto; min-width: 0; color: var(--ink); line-height: 1.4; }
+.dash-kv.dash-tm small { color: var(--ink-2); }
+.dash-kv.dash-tm .btn { flex: none; }
