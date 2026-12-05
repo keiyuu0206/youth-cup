@@ -48,6 +48,14 @@ export async function viewer(root, slug, opts = {}) {
   let data = null;
   let lastLoaded = null;
   let scrolledOnce = false;
+  // ブラウザが前に見ていた位置を勝手に戻さないように（時刻に合わせた位置から見せる）
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch { /* そのまま */ }
+  // しばらく別のアプリを見ていて戻ってきたときも、時刻に合わせた位置へ（10分以上たったとき）
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000 && st.tab === 'schedule') { hiddenAt = 0; scrollToNow(true); }
+  });
   const st = {
     catId: store.get(`${open ? 'o' : 'v'}:${slug}:cat`),
     tab: 'schedule',
@@ -230,15 +238,31 @@ export async function viewer(root, slug, opts = {}) {
     renderBody();
     updateStamp();
 
-    // 当日は、いま行われている時間帯までスクロールする（最初の1回だけ）
+    // 当日は、端末の時刻に合わせて、いま行われている（これからの）時間帯から見せる（開いたときの1回だけ）
+    if (!scrolledOnce && st.tab === 'schedule') scrollToNow(false);
+  }
+
+  // 端末の時刻に合う時間帯までスクロールする。当日でなければ何もしない
+  function scrollToNow(smooth) {
+    const t = data && data.tournament;
+    const cat = t && data.categories.find((c) => c.id === st.catId);
+    if (!t || !cat || (t.status !== 'live' && t.status !== 'published')) return;
     const ti = todayIndex(cat, t);
-    if (!scrolledOnce && st.tab === 'schedule' && t.status === 'live' && ti >= 0) {
-      scrolledOnce = true;
-      const len = Math.max(matchLength(cat.config), matchLengthFor(cat.config, { stage: 'knockout' }));
-      const n = nowMin();
-      const target = [...body.querySelectorAll('.slot')].find((s) => Number(s.dataset.d || 0) === ti && Number(s.dataset.t) + len > n);
-      if (target && target !== body.querySelector('.slot')) requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
-    }
+    if (ti < 0) return;
+    const slots = [...document.querySelectorAll('.slot')];
+    if (!slots.length) return; // まだ表示が無いときは、次の表示でもう一度
+    scrolledOnce = true;
+    const len = Math.max(matchLength(cat.config), matchLengthFor(cat.config, { stage: 'knockout' }));
+    const n = nowMin();
+    // いま試合中の時間帯（開始＋試合の長さ が今より後）。無ければその日のこれからの最初の時間帯
+    const target = slots.find((s) => Number(s.dataset.d || 0) === ti && Number(s.dataset.t) + len > n);
+    if (!target || target === slots[0]) return;
+    const go = () => target.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
+    requestAnimationFrame(go);
+    // ロゴなどの画像が読み込まれて位置がずれたら、もう一度合わせる（その間に自分で動かしていなければ）
+    const y0 = { v: null };
+    setTimeout(() => { y0.v = window.scrollY; }, 80);
+    setTimeout(() => { if (y0.v !== null && Math.abs(window.scrollY - y0.v) < 4) go(); }, 900);
   }
 }
 
