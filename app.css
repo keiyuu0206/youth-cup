@@ -2273,3 +2273,8 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
 .wd-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.6; vertical-align: middle; white-space: nowrap; }
 .tm .wd-badge { position: absolute; top: 12px; right: 12px; margin: 0; }
 .bm .bl span.flag.flag-tm { color: #fff; font-weight: 700; display: inline-block; font-size: 10px; line-height: 1.5; padding: 0 6px; border-radius: 999px; vertical-align: 1px; }
+/* 試合カードの上の行：文字の途中で改行しない（「Aコー/ト」「時間変/更」を防ぐ）。入りきらないときは項目ごと次の行へ */
+.mc-meta { flex-wrap: wrap; row-gap: 4px; }
+.mc-meta > * { white-space: nowrap; flex-shrink: 0; }
+.mc-meta > span:nth-child(2) { flex-shrink: 1; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mc-meta .flag { white-space: nowrap; }
