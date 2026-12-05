@@ -2278,3 +2278,23 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
 .mc-meta > * { white-space: nowrap; flex-shrink: 0; }
 .mc-meta > span:nth-child(2) { flex-shrink: 1; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .mc-meta .flag { white-space: nowrap; }
+
+/* ---------- 一覧の1行（チーム・チームマスタ）：名前の長さで崩れないよう、ロゴ｜名前｜ボタン の位置をそろえる ---------- */
+.li-list { display: grid; }
+.li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "logo main acts"; align-items: center; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.li:last-child { border-bottom: 0; }
+.li > :first-child { grid-area: logo; width: 36px; height: 36px; }
+.li-logo { width: 36px; height: 36px; object-fit: contain; border-radius: 50%; }
+.li-logo.empty { display: block; background: var(--surface-2); border: 1px solid var(--line); }
+.li-main { grid-area: main; min-width: 0; display: grid; gap: 2px; }
+.li-name { font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; word-break: normal; }
+.li-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.75rem; }
+.li-sub > .tag { white-space: nowrap; }
+.li-acts { grid-area: acts; display: flex; flex-wrap: nowrap; gap: 6px; justify-content: flex-end; }
+.li-acts .btn { white-space: nowrap; }
+.ms-li { padding: 8px 10px; border-radius: 12px; background: var(--surface-2); border-bottom: 0; margin-bottom: 6px; }
+@media (max-width: 720px) {
+  .li { grid-template-columns: 36px minmax(0, 1fr); grid-template-areas: "logo main" ". acts"; }
+  .li-acts { justify-content: flex-start; flex-wrap: wrap; }
+}
+@media (max-width: 720px) { .li-acts { gap: 4px; } .li-acts .btn-sm { padding-left: 12px; padding-right: 12px; } }
