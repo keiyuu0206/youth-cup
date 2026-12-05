@@ -2298,3 +2298,13 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
   .li-acts { justify-content: flex-start; flex-wrap: wrap; }
 }
 @media (max-width: 720px) { .li-acts { gap: 4px; } .li-acts .btn-sm { padding-left: 12px; padding-right: 12px; } }
+
+/* マスタへ反映 */
+.msync-sec h3 { margin: 6px 0 4px; font-size: 0.95rem; }
+.msync-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name cmp" "acts acts"; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.msync-name { grid-area: name; display: grid; min-width: 0; }
+.msync-name strong { overflow-wrap: anywhere; }
+.msync-cmp { grid-area: cmp; display: flex; gap: 12px; }
+.msync-cmp > div { display: grid; justify-items: center; gap: 2px; min-width: 52px; }
+.msync-k { font-size: 0.68rem; font-weight: 700; color: var(--ink-2); }
+.msync-acts { grid-area: acts; display: flex; flex-wrap: wrap; gap: 4px 14px; }

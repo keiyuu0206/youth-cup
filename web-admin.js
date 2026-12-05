@@ -2020,6 +2020,7 @@ async function tournamentView(root, id, navigate) {
         h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px', marginBottom: '8px' } },
           h('h2', { style: { margin: 0 } }, `登録チーム（${cat.teams.length}）`),
           h('span', { class: 'spacer' }),
+          ME && ['super', 'region'].includes(ME.role) && !isViewer() && !isOp() ? h('button', { class: 'btn btn-sm', type: 'button', title: 'この大会のチームのロゴ・都道府県を、チームマスタに反映します（選んだものだけ）', onclick: () => openMasterSync() }, 'マスタへ反映') : null,
           h('label', { class: 'check small', title: '大会全体の設定です。「さくらFC（静岡）」のように名前に書いた都道府県も、外すと表示しなくなります（登録した名前はそのまま）' },
             h('input', { type: 'checkbox', checked: showPref, disabled: ro(), onchange: async (e) => {
               const v = e.target.checked ? 'show' : 'hide';
@@ -2113,6 +2114,48 @@ async function tournamentView(root, id, navigate) {
       h('p', { class: 'muted small', style: { margin: '0 0 8px' } }, '同じクラブから2チーム以上出るときは、マスタは1つのまま、名前のあとに A・B を付けて分けます。［2チーム（A・B）］で2つ同時に、すでに入っているクラブは［もう1チーム］で追加できます。'),
       h('div', { class: 'ms-bar' }, input),
       list);
+  }
+
+  // ===== 大会のチーム → チームマスタへ反映（ロゴ・都道府県）=====
+  // マスタが空の項目は「埋める」を最初から選んでおく。両方にあって違う項目は、どちらが正しいか分からないので選ばないでおく
+  async function openMasterSync() {
+    const r = await run(() => api('GET', `/api/admin/tournaments/${id}/master-diff`));
+    if (!r) return;
+    const logoOf = new Map(data.categories.flatMap((c) => c.teams.map((tm) => [tm.id, tm.logo])));
+    const pick = new Map(r.rows.map((x) => [x.team_id, { logo: x.logo === 'fill', pref: x.pref === 'fill', create: false }]));
+    const img = (src) => src ? h('img', { src, alt: '', width: 32, height: 32, style: { objectFit: 'contain', borderRadius: '50%', background: 'var(--surface-2)' } }) : h('span', { class: 'muted small' }, 'なし');
+    const chk = (x, k, label, disabled) => h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: pick.get(x.team_id)[k], disabled,
+      onchange: (e) => { pick.get(x.team_id)[k] = e.target.checked; } }), label);
+    const fills = r.rows.filter((x) => x.master && (x.logo === 'fill' || x.pref === 'fill') && x.logo !== 'differ' && x.pref !== 'differ');
+    const differs = r.rows.filter((x) => x.master && (x.logo === 'differ' || x.pref === 'differ'));
+    const news = r.rows.filter((x) => !x.master);
+    const rowEl = (x) => h('div', { class: 'msync-row' },
+      h('div', { class: 'msync-name' }, h('strong', null, x.master ? x.master.name : x.new_name), h('span', { class: 'muted small' }, `${x.category}：${x.team_name}`)),
+      h('div', { class: 'msync-cmp' },
+        h('div', null, h('span', { class: 'msync-k' }, '大会'), img(logoOf.get(x.team_id)), h('span', { class: 'small' }, x.team_pref || '—')),
+        x.master ? h('div', null, h('span', { class: 'msync-k' }, 'マスタ'), x.master.has_logo ? masterLogo(x.master, 32) : img(null), h('span', { class: 'small' }, x.master.prefecture || '—')) : null),
+      h('div', { class: 'msync-acts' },
+        x.master && !x.master.can_edit ? h('span', { class: 'muted small' }, 'このマスタは、登録した地域の管理者か全体管理者だけが変更できます')
+          : x.master ? [
+            x.logo ? chk(x, 'logo', x.logo === 'fill' ? 'ロゴをマスタに入れる' : '大会のロゴでマスタを上書き') : null,
+            x.pref ? chk(x, 'pref', x.pref === 'fill' ? `都道府県（${x.team_pref}）をマスタに入れる` : `都道府県を「${x.team_pref}」に変える`) : null]
+            : chk(x, 'create', `「${x.new_name}」としてマスタに追加${x.team_has_logo ? '（ロゴも）' : ''}`)));
+    const sec = (title, note, list) => list.length ? h('section', { class: 'msync-sec' }, h('h3', null, `${title}（${list.length}）`), note ? h('p', { class: 'muted small', style: { margin: '0 0 6px' } }, note) : null, list.map(rowEl)) : null;
+    modal({ title: 'マスタへ反映', content: h('div', { class: 'stack' },
+      h('p', { style: { margin: 0 } }, 'この大会のチームのロゴ・都道府県を、チームマスタに反映します。チェックしたものだけが変わります。大会のチームのデータは変わりません。'),
+      !r.rows.length ? h('p', { class: 'empty' }, 'マスタと違うところはありません。') : null,
+      sec('マスタが空のもの', 'マスタにまだ無いロゴ・都道府県を、大会のもので埋めます（最初からチェックしています）。', fills),
+      sec('大会とマスタで違うもの', 'どちらが正しいか確かめて、大会のほうが正しいものだけチェックしてください。チェックしなければマスタのままです。', differs),
+      sec('マスタに無いチーム', '新しくマスタに追加するものをチェックしてください。', news)),
+      actions: r.rows.length ? [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: 'チェックしたものを反映', kind: 'btn-primary', onClick: async () => {
+        const items = [...pick].filter(([, v]) => v.logo || v.pref || v.create).map(([team_id, v]) => ({ team_id, ...v }));
+        if (!items.length) { toast('反映するものをチェックしてください', true); return true; }
+        const res = await run(() => api('POST', `/api/admin/tournaments/${id}/master-sync`, { items }));
+        if (!res) return true;
+        masterCache = null; swapMasters = undefined;
+        toast([res.updated ? `${res.updated}チームのマスタを更新` : '', res.created ? `${res.created}チームをマスタに追加` : '', res.skipped ? `${res.skipped}件は変更できませんでした` : ''].filter(Boolean).join('・') || '変わったところはありませんでした');
+        return false;
+      } }] : [{ label: '閉じる', kind: 'btn-primary' }] });
   }
 
   // ===== 当日のチームの入れ替え：来られないチームの枠に、別のチームを入れる（日程・組み合わせ・結果はそのまま） =====

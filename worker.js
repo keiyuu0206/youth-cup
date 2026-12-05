@@ -1532,6 +1532,93 @@ route('POST', '/api/admin/team-master/import', async ({ db, user }) => {
   return json({ ok: true, added: stmts.length, skipped: groups.size - stmts.length });
 }, 'admin');
 
+// ---------- 大会のチーム → チームマスタへの反映（ロゴ・都道府県）----------
+// 大会のチームとマスタを並べて違いを出す。マスタが空ならその分を埋める候補、両方にあって違うなら「どちらを残すか」を選んでもらう
+// 大会のチームのデータは変えない（マスタだけを、選んだ項目だけ書き換える）
+async function masterDiffRows(db, tournamentId, user) {
+  const teams = (await db.prepare(`SELECT tm.id, tm.name, tm.club, tm.prefecture, tm.master_id, tm.logo, c.name AS cat_name
+    FROM teams tm JOIN categories c ON c.id = tm.category_id WHERE c.tournament_id = ? ORDER BY c.sort, c.created_at, tm.name`).bind(tournamentId).all()).results;
+  const masters = (await db.prepare('SELECT id, name, norm, prefecture, logo, owner_id, updated_at FROM team_master').all()).results;
+  const byId = new Map(masters.map((m) => [m.id, m]));
+  const byNorm = new Map();
+  for (const m of masters) (byNorm.get(m.norm) || byNorm.set(m.norm, []).get(m.norm)).push(m);
+  const out = [];
+  const seen = new Set();
+  for (const t of teams) {
+    const p = splitPref(t.name);
+    const pref = t.prefecture || p.pref || null;
+    // A・B の印は、はっきりした書き方（空白のあとのA、(A)、①、Aチーム）のときだけ外す（「…FC」の「C」を外さないように）
+    const sm = p.name.match(/^(.+?)(?:[\s\u3000]+[A-EＡ-Ｅ]|\s*[（(][A-EＡ-Ｅ①-⑳][)）]|\s*[①-⑳]|\s*[A-EＡ-Ｅ]\s*チーム)$/);
+    const base = sm && normKey(sm[1]).length >= 2 ? sm[1].trim() : p.name;
+    let m = t.master_id ? byId.get(t.master_id) : null;
+    if (!m) {
+      const cands = [...(byNorm.get(normKey(t.club || '')) || []), ...(byNorm.get(normKey(p.name)) || []), ...(byNorm.get(normKey(base)) || []), ...(byNorm.get(normKey(stripSuffix(p.name) || '')) || [])];
+      m = cands.find((x) => (x.prefecture || '') === (pref || '')) || cands.find((x) => !x.prefecture || !pref) || null;
+    }
+    const key = m ? m.id : `new:${normKey(base)}|${pref || ''}`;
+    if (seen.has(key)) continue; // A・Bチームなど、同じマスタは1回だけ
+    seen.add(key);
+    const row = { team_id: t.id, team_name: t.name, category: t.cat_name, team_pref: pref, team_has_logo: !!t.logo, master: null, logo: null, pref: null };
+    if (m) {
+      row.master = { id: m.id, name: m.name, prefecture: m.prefecture, has_logo: !!m.logo, logo_v: m.logo ? `${m.logo.length}-${(m.updated_at || '').slice(0, 19)}` : null, can_edit: canEditMaster(user, m) };
+      if (t.logo && !m.logo) row.logo = 'fill';
+      else if (t.logo && m.logo && t.logo !== m.logo) row.logo = 'differ';
+      if (pref && !m.prefecture) row.pref = 'fill';
+      else if (pref && m.prefecture && normPref(pref) !== normPref(m.prefecture)) row.pref = 'differ';
+      if (!row.logo && !row.pref) continue; // 違いが無いものは出さない
+    } else {
+      row.new_name = (t.club && normKey(p.name).startsWith(normKey(t.club))) ? t.club : base;
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+route('GET', '/api/admin/tournaments/:id/master-diff', async ({ db, params, user }) => {
+  mustMasterUser(user);
+  const t = await getTournament(db, params.id, user);
+  return json({ rows: await masterDiffRows(db, t.id, user) });
+}, 'admin');
+
+route('POST', '/api/admin/tournaments/:id/master-sync', async ({ db, params, req, user }) => {
+  mustMasterUser(user);
+  if (user.viewer) fail(403, '閲覧専用のアカウントでは変更できません');
+  const t = await getTournament(db, params.id, user);
+  const b = await body(req);
+  const want = new Map((Array.isArray(b.items) ? b.items : []).slice(0, 500).map((x) => [String(x.team_id), x]));
+  const rows = await masterDiffRows(db, t.id, user);
+  const stmts = [];
+  let updated = 0, created = 0, skipped = 0;
+  for (const r of rows) {
+    const w = want.get(r.team_id);
+    if (!w) continue;
+    const team = await db.prepare('SELECT logo FROM teams WHERE id = ?').bind(r.team_id).first();
+    if (r.master) {
+      if (!r.master.can_edit) { skipped++; continue; }
+      const sets = [], vals = [];
+      if (w.logo && r.logo && team && team.logo) { sets.push('logo = ?'); vals.push(team.logo); }
+      if (w.pref && r.pref && r.team_pref) { sets.push('prefecture = ?'); vals.push(clip(r.team_pref, 12)); }
+      if (!sets.length) continue;
+      if (w.pref && r.pref) {
+        const dup = await db.prepare('SELECT id FROM team_master WHERE norm = (SELECT norm FROM team_master WHERE id = ?) AND IFNULL(prefecture, \'\') = ? AND id != ?').bind(r.master.id, r.team_pref || '', r.master.id).first();
+        if (dup) { skipped++; continue; }
+      }
+      stmts.push(db.prepare(`UPDATE team_master SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).bind(...vals, now(), r.master.id));
+      updated++;
+    } else if (w.create) {
+      const name = clip(r.new_name, 60);
+      if (!normKey(name)) continue;
+      const dup = await db.prepare('SELECT id FROM team_master WHERE norm = ? AND IFNULL(prefecture, \'\') = ?').bind(normKey(name), r.team_pref || '').first();
+      if (dup) { skipped++; continue; }
+      stmts.push(db.prepare('INSERT INTO team_master (id, name, short_name, prefecture, logo, norm, owner_id, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)')
+        .bind(uid(), name, r.team_pref || null, team ? team.logo : null, normKey(name), ownerOf(user), now(), now()));
+      created++;
+    }
+  }
+  await batchAll(db, stmts, 50);
+  return json({ ok: true, updated, created, skipped });
+}, 'admin');
+
 // ---------- 管理者: 組み分け・日程 ----------
 
 route('POST', '/api/admin/categories/:cid/grouping', async ({ db, params, user, url }) => {
