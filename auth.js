@@ -44,9 +44,10 @@ const ADMIN_TTL = 60 * 60 * 24 * 7; // 7日
 const REL_TTL = 60 * 60 * 24 * 3; // 3日
 
 // 管理者のログイン状態：管理者ID と「パスワード変更の版」を含める（変更・停止で古いログインを無効にする）
-export async function issueAdmin(env, uid, ver = 0) {
-  const exp = Math.floor(Date.now() / 1000) + ADMIN_TTL;
-  return cookie('adm', await sign(env.SESSION_SECRET, `admin|${uid}|${ver}|${exp}`), ADMIN_TTL);
+// ttl：保持する秒数（販売用のメールでログインする団体は30日。使うたびに延ばす）
+export async function issueAdmin(env, uid, ver = 0, ttl = ADMIN_TTL) {
+  const exp = Math.floor(Date.now() / 1000) + ttl;
+  return cookie('adm', await sign(env.SESSION_SECRET, `admin|${uid}|${ver}|${exp}`), ttl);
 }
 
 export async function readAdmin(req, env) {
@@ -54,7 +55,7 @@ export async function readAdmin(req, env) {
   if (!p) return null;
   const [kind, uid, ver, exp] = p.split('|');
   if (kind !== 'admin' || !uid || !exp || Number(exp) <= Date.now() / 1000) return null;
-  return { uid, ver: Number(ver) };
+  return { uid, ver: Number(ver), exp: Number(exp) };
 }
 
 // ---------- パスワード（PBKDF2-SHA256。元に戻せない形で保存する） ----------

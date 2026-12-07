@@ -275,3 +275,4 @@
 - 新規登録すると `users` に role='region'、login_id=メールアドレス、name=団体名で作る（パスワードは使わない）。団体ごとの範囲は既存の地域管理者の仕組み（owner_id）。
 - 必要な設定（販売用のCloudflare）：`RESEND_API_KEY`、`MAIL_FROM`（例：INFINEX 大会運営 <noreply@infinex.cloud>）、受付開始は `SIGNUP_OPEN=1`。ローカル確認は `--var MAIL_DEBUG:1`（送らずに画面にリンクを出す）。
 - 大会運営者・スコア管理者・全体管理者は、ログイン画面下の「IDとパスワードでログイン」から。
+- ログインの保持：メールでログインした団体は30日。管理画面を開くたび（/api/admin/me、1日1回まで）30日後まで延ばす。INFINITY・ID/パスワードのログインは7日のまま。

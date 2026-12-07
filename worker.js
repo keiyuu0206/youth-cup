@@ -880,6 +880,7 @@ const signupOpen = (env) => env.SIGNUP_OPEN === '1' || env.SIGNUP_OPEN === 'true
 const mailReady = (env) => !!(env.RESEND_API_KEY && env.MAIL_FROM);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LINK_TTL = 30 * 60; // ログイン用リンクの有効期限（30分）
+const EMAIL_SESSION_TTL = 30 * 24 * 60 * 60; // メールでログインした団体のログイン保持（30日。使うたびに延ばす）
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 async function sendMail(env, to, subject, lines, link, linkLabel) {
@@ -982,13 +983,20 @@ route('POST', '/api/auth/verify', async ({ req, env, db }) => {
   }
   if (!u.active) fail(403, 'このアカウントは現在停止されています');
   await db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(now(), u.id).run();
-  return json({ ok: true, created }, 200, { 'Set-Cookie': await issueAdmin(env, u.id, u.session_ver) });
+  return json({ ok: true, created }, 200, { 'Set-Cookie': await issueAdmin(env, u.id, u.session_ver, EMAIL_SESSION_TTL) });
 });
 
 route('POST', '/api/admin/logout', async () => json({ ok: true }, 200, { 'Set-Cookie': cookie('adm', '', 0) }));
 
 route('GET', '/api/admin/me', async ({ req, env, db }) => {
   const user = await currentUser(req, env, db);
+  // 販売用のメールでログインする団体：画面を開くたびにログインの期限を30日後まで延ばす（1日に1回まで）
+  if (user && isSales(env) && user.role === 'region' && String(user.login_id || '').includes('@')) {
+    const a = await readAdmin(req, env);
+    if (a && a.exp - Date.now() / 1000 < EMAIL_SESSION_TTL - 86400) {
+      return json({ admin: true, user, sales: true }, 200, { 'Set-Cookie': await issueAdmin(env, a.uid, a.ver, EMAIL_SESSION_TTL) });
+    }
+  }
   return json({ admin: !!user, user, sales: isSales(env) });
 });
 
