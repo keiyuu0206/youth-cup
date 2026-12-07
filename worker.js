@@ -587,10 +587,14 @@ function imgVersion(dataUrl) {
 }
 const logoUrl = (kind, id, dataUrl) => (dataUrl ? `/img/${kind}/${id}?v=${imgVersion(dataUrl)}` : null);
 
+// 大会の作り方：'simple'（かんたん：参加費・領収書・SNS画像・忘れ物・一般公開を使わない）か 'full'（多機能）。
+// 設定に無い（これまでの大会）は多機能
+const modeOf = (settings) => (settings && settings.mode === 'simple' ? 'simple' : 'full');
+
 function publicTournament(t, withPin = false) {
   const st = readSettings(t);
   const o = { id: t.id, slug: t.slug, name: t.name, date: t.date, end_date: t.end_date || null, venue: t.venue, venueZip: st.venueZip || null, venueAddress: st.venueAddress || null,
-    logo: t.show_logo ? logoUrl('t', t.id, t.logo) : null, show_logo: t.show_logo, status: t.status, rev: t.rev };
+    logo: t.show_logo ? logoUrl('t', t.id, t.logo) : null, show_logo: t.show_logo, status: t.status, rev: t.rev, mode: modeOf(st) };
   if (withPin) Object.assign(o, { logo: t.logo, pin: t.pin });
   return o;
 }
@@ -648,7 +652,7 @@ async function publicPayload(db, t, level) {
     };
   }
   return {
-    tournament: { ...publicTournament(t), sponsors, lost: await listLost(db, t.id), parking: publicParking(settings), outline: publicOutline(settings.outline),
+    tournament: { ...publicTournament(t), sponsors, lost: modeOf(settings) === 'simple' ? [] : await listLost(db, t.id), parking: publicParking(settings), outline: publicOutline(settings.outline),
       openChat: okOpenChat(settings.openChat) ? settings.openChat : null,
       // 大会運営者・スコア管理者の画面（SNS画像）用：登録済みの写真
       ...(level === 'relative' ? { settings: { snsPhotos: settings.snsPhotos || {}, snsBg: settings.snsBg || {} } } : {}),
@@ -1043,11 +1047,11 @@ route('DELETE', '/api/admin/users/:uid', async ({ db, params, user }) => {
 route('GET', '/api/admin/tournaments', async ({ db, user }) => {
   const [r, c] = await Promise.all([
     isSuper(user)
-      ? db.prepare(`SELECT t.id, t.slug, t.name, t.date, t.end_date, t.venue, t.status, t.logo, t.show_logo, t.owner_id, t.shared_with, u.name AS owner_name, u.region AS owner_region
+      ? db.prepare(`SELECT t.id, t.slug, t.name, t.date, t.end_date, t.venue, t.status, t.logo, t.show_logo, t.owner_id, t.shared_with, json_extract(t.settings, '$.mode') AS mode, u.name AS owner_name, u.region AS owner_region
           FROM tournaments t LEFT JOIN users u ON u.id = t.owner_id ORDER BY t.date DESC, t.created_at DESC`).all()
       : (async () => {
-        const own = (await db.prepare('SELECT id, slug, name, date, end_date, venue, status, logo, show_logo, owner_id FROM tournaments WHERE owner_id = ? ORDER BY date DESC, created_at DESC').bind(user.id).all()).results;
-        const sh = (await db.prepare('SELECT id, slug, name, date, end_date, venue, status, logo, show_logo, owner_id, shared_with FROM tournaments WHERE shared_with IS NOT NULL AND (owner_id IS NULL OR owner_id != ?) ORDER BY date DESC, created_at DESC').bind(user.id).all()).results
+        const own = (await db.prepare("SELECT id, slug, name, date, end_date, venue, status, logo, show_logo, owner_id, json_extract(settings, '$.mode') AS mode FROM tournaments WHERE owner_id = ? ORDER BY date DESC, created_at DESC").bind(user.id).all()).results;
+        const sh = (await db.prepare("SELECT id, slug, name, date, end_date, venue, status, logo, show_logo, owner_id, shared_with, json_extract(settings, '$.mode') AS mode FROM tournaments WHERE shared_with IS NOT NULL AND (owner_id IS NULL OR owner_id != ?) ORDER BY date DESC, created_at DESC").bind(user.id).all()).results
           .filter((t) => isSharedTo(user, t)).map(({ shared_with, ...t }) => ({ ...t, shared: true }));
         return { results: [...own, ...sh] };
       })(),
@@ -1073,9 +1077,19 @@ route('POST', '/api/admin/tournaments', async ({ req, db, user }) => {
   b.name = clip(b.name, 80); b.venue = b.venue ? clip(b.venue, 80) : b.venue;
   const id = uid();
   const end = checkRange(b.date || null, b.end_date || null);
-  await db.prepare('INSERT INTO tournaments (id, slug, name, date, end_date, venue, pin, owner_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, randomSlug(), String(b.name).trim(), b.date || null, end, b.venue || null, randomPin(), user.id === 'root' ? null : user.id, now(), now()).run();
-  return json({ id });
+  const simple = b.mode === 'simple';
+  await db.prepare('INSERT INTO tournaments (id, slug, name, date, end_date, venue, pin, owner_id, created_at, updated_at, settings) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, randomSlug(), String(b.name).trim(), b.date || null, end, b.venue || null, randomPin(), user.id === 'root' ? null : user.id, now(), now(), simple ? JSON.stringify({ mode: 'simple' }) : '{}').run();
+  // かんたん作成：カテゴリも1つ一緒に作る（試合の形式などは、あとで設定タブで変えられる）
+  let categoryId = null;
+  if (simple && b.category) {
+    const t = await db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first();
+    const cfg = normalizeConfig({ ...(b.config && typeof b.config === 'object' ? b.config : {}), dayDates: tournamentDates(t) });
+    categoryId = uid();
+    await db.prepare('INSERT INTO categories (id, tournament_id, name, sort, config, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(categoryId, id, clip(b.category, 30) || 'U12', 0, JSON.stringify(cfg), now()).run();
+  }
+  return json({ id, category_id: categoryId });
 }, 'admin');
 
 route('GET', '/api/admin/tournaments/:id', async ({ db, params, url, user }) => {
@@ -1208,6 +1222,8 @@ route('PATCH', '/api/admin/tournaments/:id', async ({ req, db, params, user }) =
       else if (!okOpenChat(u)) fail(400, 'オープンチャットのURLは https://line.me/ で始まるものを入れてください');
       else settings.openChat = u;
     }
+    // 作り方（かんたん／多機能）。切り替えてもデータは消さない（画面に出す機能が変わるだけ）
+    if (b.settings.mode !== undefined) { if (b.settings.mode === 'simple') settings.mode = 'simple'; else delete settings.mode; }
     if (JSON.stringify(settings).length > 300_000) fail(400, '要項の文章が長すぎます');
   }
   await db.prepare('UPDATE tournaments SET name = ?, date = ?, end_date = ?, venue = ?, logo = ?, show_logo = ?, status = ?, settings = ? WHERE id = ?')
@@ -2653,11 +2669,11 @@ route('GET', '/api/public/:slug', async ({ db, params, url }) => {
 const OPEN_LIST = { at: 0, body: null };
 // コピー・復元した大会は一般公開しない（公開用のIDも引き継がない）
 const noPublic = ({ publicListing, publicSlug, ...rest }) => rest;
-const isPublicOn = (settings) => settings.publicListing === true && typeof settings.publicSlug === 'string';
+const isPublicOn = (settings) => settings.publicListing === true && typeof settings.publicSlug === 'string' && modeOf(settings) !== 'simple';
 route('GET', '/api/open/tournaments', async ({ db }) => {
   if (OPEN_LIST.body && Date.now() - OPEN_LIST.at < 60_000) return jsonText(OPEN_LIST.body, 'hit');
   const rows = (await db.prepare(`SELECT id, name, date, end_date, venue, status, logo, show_logo, settings FROM tournaments
-    WHERE status != 'draft' AND json_extract(settings, '$.publicListing') = 1 ORDER BY date DESC, created_at DESC`).all()).results;
+    WHERE status != 'draft' AND json_extract(settings, '$.publicListing') = 1 AND IFNULL(json_extract(settings, '$.mode'), 'full') != 'simple' ORDER BY date DESC, created_at DESC`).all()).results;
   const ids = rows.map((r) => r.id);
   const cats = {};
   for (let i = 0; i < ids.length; i += 50) {

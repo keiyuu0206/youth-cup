@@ -902,23 +902,47 @@ async function listView(root, navigate) {
   const tournaments = listFilter === 'all' ? all : all.filter((t) => ownerKey(t) === listFilter);
 
   const createDialog = () => {
-    const name = h('input', { type: 'text', placeholder: '例: 第5回 さくらカップ' });
+    // 作り方：かんたん（参加費・SNS画像・忘れ物・一般公開なし。カテゴリも一緒に作る）か、多機能（すべての機能）
+    const f = { mode: 'simple' };
+    const name = h('input', { type: 'text', placeholder: '例: 第5回 さくらカップ U10' });
     const date = h('input', { type: 'date', value: todayStr() });
     const end = h('input', { type: 'date', value: todayStr() });
     date.addEventListener('change', () => { if (!end.value || end.value < date.value) end.value = date.value; });
     const venue = h('input', { type: 'text', placeholder: '例: 市民グラウンド' });
+    const cat = h('input', { type: 'text', placeholder: '例: U10', maxlength: 30 });
+    const catRow = h('label', { class: 'field' }, h('span', null, 'カテゴリ（学年）'), cat);
+    const modeBtn = (k, title, desc) => h('button', { class: 'mode-card', type: 'button', 'aria-pressed': String(f.mode === k), onclick: () => { f.mode = k; draw(); } },
+      h('strong', null, title), h('span', null, desc));
+    const modeBox = h('div', { class: 'mode-cards', role: 'group', 'aria-label': '大会の作り方' });
+    const note = h('p', { class: 'muted small', style: { margin: 0 } });
+    function draw() {
+      mount(modeBox,
+        modeBtn('simple', 'かんたん作成', 'チーム・日程・結果・保護者への共有・要項・スポンサーだけ。迷わず作れます'),
+        modeBtn('full', '多機能で作成', '参加費・領収書、SNS画像、忘れ物、クラブのサイトへの一般公開も使えます'));
+      catRow.style.display = f.mode === 'simple' ? '' : 'none';
+      note.textContent = f.mode === 'simple' ? 'あとから大会の画面で「多機能にする」に切り替えられます（データはそのまま）。' : '作成したあと、カテゴリ（学年）を追加します。';
+    }
+    draw();
     modal({
       title: '大会を作成',
       content: h('div', { class: 'stack' },
+        modeBox,
         h('label', { class: 'field' }, h('span', null, '大会名'), name),
         h('div', { class: 'grid-form' },
           h('label', { class: 'field' }, h('span', null, '開始日'), date),
           h('label', { class: 'field' }, h('span', null, '終了日（最大4日間）'), end)),
-        h('label', { class: 'field' }, h('span', null, '会場'), venue)),
-      actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: '作成してカテゴリを追加', kind: 'btn-primary', onClick: async () => {
-        const r = await run(() => api('POST', '/api/admin/tournaments', { name: name.value, date: date.value, end_date: end.value, venue: venue.value }));
+        h('label', { class: 'field' }, h('span', null, '会場'), venue),
+        catRow, note),
+      actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: '作成する', kind: 'btn-primary', onClick: async () => {
+        const simple = f.mode === 'simple';
+        if (simple && !cat.value.trim()) { toast('カテゴリ（例：U10）を入力してください', true); return true; }
+        const r = await run(() => api('POST', '/api/admin/tournaments', { name: name.value, date: date.value, end_date: end.value, venue: venue.value, mode: f.mode, category: simple ? cat.value.trim() : undefined }));
         if (!r) return true;
-        navigate(`/admin/t/${r.id}?add=1`);
+        if (simple && r.category_id) {
+          store.set(`a:${r.id}:cat`, r.category_id);
+          store.set(`a:${r.id}:sub`, 'teams');
+          navigate(`/admin/t/${r.id}`);
+        } else navigate(`/admin/t/${r.id}?add=1`);
       } }],
     });
   };
@@ -947,6 +971,7 @@ async function listView(root, navigate) {
       t.logo ? h('img', { class: 't-logo', src: t.logo, alt: '' }) : h('span', { class: 't-logo ph' }, icon('ball')),
       h('div', { class: 't-title' },
         h('div', { class: 'row', style: { gap: '6px' } }, catBadges(t.categories, { size: 'md', fallbackName: t.name }), stateBadge(t.status),
+          t.mode === 'simple' ? h('span', { class: 'tag mode-tag' }, 'かんたん') : null,
           isSuperUser() || isViewer() ? h('span', { class: 'tag owner' }, ownerLabel(t)) : null,
           t.shared ? h('span', { class: 'tag shared' }, '共有（閲覧・コピーのみ）') : null,
           isSuperUser() && t.shared_with ? h('span', { class: 'tag shared' }, t.shared_with === 'all' ? '地域管理者に共有中（全員）' : `地域管理者に共有中（${t.shared_with.length}人）`) : null),
@@ -1039,6 +1064,7 @@ async function tournamentView(root, id, navigate) {
     const t = data && data.tournament;
     if (!t || !ME || ME.role === 'operator' || ME.role === 'viewer' || ro()) return;
     if (t.status !== 'draft' && t.status !== 'published') return;
+    if (!data.categories.some((c) => c.matches && c.matches.length)) return; // まだ日程が無い（作ったばかりの）大会では聞かない
     const today = todayStr();
     if (!t.date || today < t.date || today > (t.end_date || t.date)) return;
     const key = `a:${id}:liveAsk`;
@@ -1146,7 +1172,7 @@ async function tournamentView(root, id, navigate) {
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('results') }, '結果を入力'),
         h('button', { class: 'btn', type: 'button', onclick: () => go('schedule') }, '日程・入れ替え'),
         h('button', { class: 'btn', type: 'button', onclick: () => openRetime(cat) }, '時間の調整'),
-        h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
+        simple() ? null : h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
         h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
         t.status === 'draft' ? null : h('a', { class: 'btn', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます' }, '保護者の画面を見る'),
         ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
@@ -1292,7 +1318,7 @@ async function tournamentView(root, id, navigate) {
       adminHeader([catBadges(data.categories, { size: 'sm', fallbackName: t.name }), t.name], navigate, true, t.status),
       h('main', { class: 'wrap wide', style: { marginTop: '16px' } },
         h('div', { class: 'admin-layout split' },
-          foldAside(isOp() ? h('aside', { class: 'no-print' }, opPanel(t, cat), sharePanel(t), lostPanel()) : h('aside', { class: 'no-print' }, readOnly(infoPanel(t)), statusPanel(t), readOnly(refereePanel(t, cat)), sharePanel(t), isSuperUser() ? regionSharePanel(t) : null, outlinePanel(t), readOnly(lostPanel()), readOnly(parkingPanel(t)), readOnly(sponsorPanel()), backupPanel(t))),
+          foldAside(isOp() ? h('aside', { class: 'no-print' }, opPanel(t, cat), sharePanel(t), simple() ? null : lostPanel()) : h('aside', { class: 'no-print' }, readOnly(infoPanel(t)), statusPanel(t), modePanel(t), readOnly(refereePanel(t, cat)), sharePanel(t), isSuperUser() ? regionSharePanel(t) : null, outlinePanel(t), simple() ? null : readOnly(lostPanel()), readOnly(parkingPanel(t)), readOnly(sponsorPanel()), backupPanel(t))),
           h('div', null,
             statsStrip(t),
             h('div', { class: 'row no-print' },
@@ -1401,6 +1427,26 @@ async function tournamentView(root, id, navigate) {
 
   // ----- 左側: 状態・共有・大会情報 -----
 
+  // かんたん作成の大会か（参加費・領収書・SNS画像・忘れ物・一般公開を出さない）
+  function simple() { return ((data && data.tournament && data.tournament.settings) || {}).mode === 'simple'; }
+  // 作り方の切り替え：かんたん ⇄ 多機能（データは消さない。出す機能が変わるだけ）
+  function modePanel(t) {
+    if (ro() || isViewer()) return null;
+    const on = simple();
+    return h('section', { class: 'panel mode-panel' },
+      h('div', { class: 'panel-head' }, h('h2', null, '作り方'), h('span', { class: `tag ${on ? 'mode-tag' : ''}` }, on ? 'かんたん' : '多機能')),
+      h('p', { class: 'muted small', style: { margin: '0 0 8px' } }, on
+        ? 'チーム・日程・結果・保護者への共有・要項・スポンサーだけを出しています。参加費・領収書、SNS画像、忘れ物、クラブのサイトへの一般公開も使うときは、多機能にしてください。'
+        : 'すべての機能を出しています。使わない機能を隠してすっきりさせたいときは、かんたんにできます（データは消えません）。'),
+      h('button', { class: `btn btn-block ${on ? 'btn-primary' : 'btn-ghost'}`, type: 'button', onclick: async () => {
+        const to = on ? 'full' : 'simple';
+        const msg = to === 'full' ? '参加費・領収書、SNS画像、忘れ物、クラブのサイトへの一般公開が使えるようになります。今のデータはそのままです。'
+          : '参加費・領収書、SNS画像、忘れ物、クラブのサイトへの一般公開を画面から隠します。登録済みの参加費・忘れ物などのデータは消えず、多機能に戻せばまた表示されます。忘れ物のお知らせは保護者の画面に出なくなり、「大会結果・速報」にも載らなくなります。';
+        if (!(await confirmDialog(to === 'full' ? '多機能にします' : 'かんたんにします', msg, to === 'full' ? '多機能にする' : 'かんたんにする'))) return;
+        if (await run(() => api('PATCH', `/api/admin/tournaments/${id}`, { settings: { mode: to } }), to === 'full' ? '多機能にしました' : 'かんたんにしました')) await reload();
+      } }, on ? '多機能にする' : 'かんたんにする'));
+  }
+
   function statusPanel(t) {
     const order = ['draft', 'published', 'live', 'finished'];
     const set = async (s) => {
@@ -1450,6 +1496,7 @@ async function tournamentView(root, id, navigate) {
 
   // クラブのサイト（大会結果・速報）に載せるかどうか。保護者用のURLとは別のURLで、忘れ物・駐車券・要項は出ない
   function openShare(t) {
+    if (simple()) return null; // かんたん作成の大会は、クラブのサイトへの一般公開を使わない
     const s = t.settings || {};
     const on = s.publicListing === true && !!s.publicSlug;
     const openUrl = on ? `${location.origin}/open/${s.publicSlug}` : '';
@@ -1747,8 +1794,9 @@ async function tournamentView(root, id, navigate) {
   }
 
   function categoryView(t, cat, editable) {
-    const subs = isOp() ? [['dash', 'ダッシュボード'], ['schedule', '日程'], ['results', '結果'], ['standings', '順位'], ['fees', '参加費']]
-      : [['dash', 'ダッシュボード'], ['settings', '設定'], ['teams', `チーム（${cat.teams.length}）`], ['schedule', '組み分け・日程'], ['results', '結果'], ['standings', '順位'], isViewer() ? null : ['fees', '参加費']].filter(Boolean);
+    const subs = isOp() ? [['dash', 'ダッシュボード'], ['schedule', '日程'], ['results', '結果'], ['standings', '順位'], simple() ? null : ['fees', '参加費']].filter(Boolean)
+      : [['dash', 'ダッシュボード'], ['settings', '設定'], ['teams', `チーム（${cat.teams.length}）`], ['schedule', '組み分け・日程'], ['results', '結果'], ['standings', '順位'], isViewer() || simple() ? null : ['fees', '参加費']].filter(Boolean);
+    if (simple() && st.sub === 'fees') st.sub = 'dash';
     const pending = cat.matches.filter((m) => m.status === 'provisional').length;
     const idx = data.categories.findIndex((c) => c.id === cat.id);
     const FORMAT = { league: 'リーグ戦', knockout: 'トーナメント', league_knockout: 'リーグ戦＋トーナメント' };
@@ -1761,7 +1809,7 @@ async function tournamentView(root, id, navigate) {
           h('span', { class: 'cat-bar-meta' }, `${FORMAT[cat.config.format] || ''}　${cat.teams.length}チーム`),
           h('span', { class: 'spacer' }),
           refreshInline(),
-          h('button', { class: 'btn btn-sm btn-accent', type: 'button', onclick: () => openSnsChooser(data.tournament, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
+          simple() ? null : h('button', { class: 'btn btn-sm btn-accent', type: 'button', onclick: () => openSnsChooser(data.tournament, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openPrintDialog(data.tournament, data.categories, cat.id) }, icon('share'), 'PDFで出力')),
         h('div', { class: 'chips' }, subs.map(([k, label]) =>
           h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(st.sub === k), onclick: async () => {

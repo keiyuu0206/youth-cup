@@ -104,13 +104,13 @@ export async function scoreApp(root, me) {
       h('div', { class: 'sc-tabs', role: 'tablist' },
         [pendN ? ['pending', `承認待ち（${pendN}）`] : null, ['all', '試合'],
           ['standings', '順位'],
-          isOp ? ['fees', '参加費'] : null,
-          isOp ? ['lost', '忘れ物', (t.lost || []).length] : null, isOp ? ['sns', 'SNS'] : null].filter(Boolean).map(([k, l, n]) =>
+          isOp && t.mode !== 'simple' ? ['fees', '参加費'] : null,
+          isOp && t.mode !== 'simple' ? ['lost', '忘れ物', (t.lost || []).length] : null, isOp && t.mode !== 'simple' ? ['sns', 'SNS'] : null].filter(Boolean).map(([k, l, n]) =>
           h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === k), 'aria-label': n ? `${l}（${n}件）` : null, onclick: () => { st.tab = k; draw(); } }, l, n ? h('span', { class: 'tab-n' }, n) : null))),
       !cat ? h('p', { class: 'empty' }, 'カテゴリがありません')
         : st.tab === 'pending' && pendN ? pendingView(t, cat)
           : st.tab === 'standings' ? rankTab(t, cat)
-          : st.tab === 'fees' && isOp ? feeTab(t) : st.tab === 'lost' && isOp ? lostView(t) : st.tab === 'sns' && isOp ? snsView(t, cat) : allView(t, cat),
+          : st.tab === 'fees' && isOp && t.mode !== 'simple' ? feeTab(t) : st.tab === 'lost' && isOp && t.mode !== 'simple' ? lostView(t) : st.tab === 'sns' && isOp && t.mode !== 'simple' ? snsView(t, cat) : allView(t, cat),
       h('p', { class: 'sc-foot muted small' }, pendAll ? `この大会の承認待ち：全${pendAll}件` : '最新の情報は、右下の「更新」を押すと表示されます'),
       refreshButton(async () => { const r = await refresh(); return r === 'quiet' ? true : r; })));
   }
