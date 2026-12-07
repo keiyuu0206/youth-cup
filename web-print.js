@@ -951,7 +951,7 @@ export function exportSpreadsheet(t, cats, opts) {
         for (const r of st.rows) {
           const note = r.lottery ? '抽選・じゃんけん・本部決定' : r.tied && st.complete ? '順位決定待ち' : '';
           rows.push([...catCol(cat), st.placement ? g : `${g}組`, r.rank, tm[r.teamId] ? tm[r.teamId].name : '', r.p, r.w, r.d, r.l, r.gf, r.ga, r.gd, r.pts,
-            st.placement && st.complete && !r.tied ? (st.offset || 0) + r.rank : null, note]);
+            st.placement && st.complete && !r.tied && !r.withdrawn ? (st.offset || 0) + r.rank : null, note]);
         }
       }
     }

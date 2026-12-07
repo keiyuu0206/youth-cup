@@ -3,7 +3,7 @@ import { printParking } from './web-print.js';
 import { outlineWeb } from './web-outline.js';
 import { drawPoster, drawStandingsImage } from './web-poster.js';
 import { h, mount, store, poller, formatDate, toHHMM, icon, sheet, todayStr, nowMin, manualLink, markFetched, refreshButton, saveImages, mapUrl, catBadges } from './web-ui.js';
-import { scheduleView, standingsView, bracketView, teamsView, teamMap, sideInfo, codeMap, winnerSide, crest, courtName, matchLength, matchLengthFor, statusOf, dayOf, dayTotal, dayLabel, dayDate, todayIndex, absMin, setRefereeMode, refereeMode } from './web-views.js';
+import { scheduleView, standingsView, bracketView, teamsView, teamMap, sideInfo, codeMap, winnerSide, crest, courtName, matchLength, matchLengthFor, statusOf, dayOf, dayTotal, dayLabel, dayDate, todayIndex, absMin, setRefereeMode, refereeMode, finalRankingView } from './web-views.js';
 
 // 一般公開のページで、クラブのサイト（Wix）から届くチームの写真（チームマスタの番号・チーム名 → 写真のURL）
 const PHOTOS = { byId: {}, byName: {} };
@@ -110,6 +110,7 @@ export async function viewer(root, slug, opts = {}) {
     const hasKo = cat && cat.config.format !== 'league';
     if (st.tab === 'standings' && !hasLeague) st.tab = 'schedule';
     if (st.tab === 'bracket' && !hasKo) st.tab = 'schedule';
+    if (st.tab === 'final' && !hasKo) st.tab = 'schedule';
     document.body.classList.add('has-bottom-nav');
 
     const statePill = t.status === 'live'
@@ -192,7 +193,11 @@ export async function viewer(root, slug, opts = {}) {
       } else if (st.tab === 'standings') {
         blocks.push(standingsView(cat, ctx));
       } else if (st.tab === 'bracket') {
-        blocks.push(bracketView(cat, { ...ctx, jumpNav: true }));
+        // 最終順位は専用のタブに出す
+        blocks.push(bracketView(cat, { ...ctx, jumpNav: true, noRanking: true }));
+      } else if (st.tab === 'final') {
+        blocks.push(finalRankingView(cat, ctx) || h('div', { class: 'empty-final' }, icon('medal'), h('strong', null, '最終順位はまだ決まっていません'),
+          h('p', { class: 'muted small', style: { margin: 0 } }, '決勝・順位決定戦の結果が確定すると、ここに表示されます。')));
       } else {
         blocks.push(h('div', { style: { marginTop: '18px' } }, h('p', { class: 'muted small', style: { margin: '0 4px' } }, 'チームを選ぶと、そのチームの試合だけを表示します。')));
         blocks.push(teamsView(cat, { ...ctx, onPickTeam: (id) => { store.set(myKey(), id); st.filter = 'mine'; store.set(`${open ? 'o' : 'v'}:${slug}:filter`, 'mine'); st.tab = 'schedule'; render(); window.scrollTo(0, 0); } }));
@@ -228,6 +233,7 @@ export async function viewer(root, slug, opts = {}) {
       ['schedule', '試合', 'ball'],
       hasLeague ? ['standings', '順位表', 'list'] : null,
       hasKo ? ['bracket', 'トーナメント', 'trophy'] : null,
+      hasKo ? ['final', '最終順位', 'medal'] : null,
       ['teams', 'チーム', 'shield'],
     ].filter(Boolean);
     const nav = h('nav', { class: 'bottom-nav', 'aria-label': '表示の切り替え' }, h('div', { class: 'wrap' },
@@ -483,7 +489,7 @@ function snsMode(t, cat, ctx) {
       content.append(...(list.length ? list.map(line) : [h('p', null, '終わった試合はまだありません')]));
     } else {
       content.append(...cat.finalRanking.map((r) => h('div', { class: 'sbig', style: { fontSize: r.rank === 1 ? '1.3rem' : '1rem' } },
-        h('span', { style: { width: '44px' } }, `${r.rank}位`), crest(tm[r.teamId], 30), tm[r.teamId]?.name || '-')));
+        h('span', { style: { width: '44px' } }, r.withdrawn ? '棄権' : `${r.rank}位`), crest(tm[r.teamId], 30), tm[r.teamId]?.name || '-')));
     }
 
     const now = new Date();

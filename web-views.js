@@ -125,6 +125,17 @@ export function winnerSide(m) {
   return null;
 }
 
+// そのコート・その日で、まだ結果が入っていない（仮登録も含まない）一番早い試合
+function currentOnCourt(m, cat) {
+  let cur = null;
+  const d = dayOf(cat.config, m.slot);
+  for (const x of cat.matches || []) {
+    if (x.court !== m.court || x.status !== 'none' || dayOf(cat.config, x.slot) !== d || tmSide(x, cat)) continue;
+    if (!cur || x.start_min < cur.start_min) cur = x;
+  }
+  return cur;
+}
+
 export function statusOf(m, cat, tournament) {
   if (tmSide(m, cat)) return { key: 'tm', label: '順位に関係なし', cls: 'st-tm' };
   if (m.status === 'confirmed') return { key: 'confirmed', label: '終了', cls: 'done' };
@@ -135,6 +146,19 @@ export function statusOf(m, cat, tournament) {
   if (date && date < today) return { key: 'waiting', label: '結果待ち', cls: 'wait' };
   if (date === today && tournament.status === 'live') {
     const n = nowMin();
+    // 時計だけでなく、結果の入り方からコートの進み具合を見る：
+    // そのコートで結果がまだ入っていない一番早い試合＝いまそのコートで行っている試合。
+    // それが予定より長引いている（予定の終わりから40分以内）あいだは、その試合を「試合中」、
+    // 予定の時刻を過ぎた後の試合を「遅れ」と出す。40分を過ぎたら結果の入れ忘れとみなし、時計どおりに出す
+    const cur = currentOnCourt(m, cat);
+    if (cur && n >= cur.start_min) {
+      const curEnd = cur.start_min + matchLengthFor(cat.config, cur);
+      if (n - curEnd <= 40) {
+        if (cur.id === m.id) return { key: 'playing', label: '試合中', cls: 'live', late: Math.max(0, n - end) };
+        if (n >= m.start_min) return { key: 'late', label: '遅れています', cls: 'late', late: n - m.start_min };
+        return { key: 'upcoming', label: toHHMM(m.start_min), cls: '' };
+      }
+    }
     if (n >= m.start_min && n < end) return { key: 'playing', label: '試合中', cls: 'live' };
     if (n >= end) return { key: 'waiting', label: '結果待ち', cls: 'wait' };
   }
@@ -243,7 +267,8 @@ export function matchCard(m, cat, ctx) {
 
   const status = st.key === 'playing'
     ? h('span', { class: 'mc-st live' }, h('i', { class: 'dot pulse' }), '試合中')
-    : h('span', { class: `mc-st ${st.cls}` }, st.label);
+    : st.key === 'late' ? h('span', { class: 'mc-st late' }, '遅れています')
+      : h('span', { class: `mc-st ${st.cls}` }, st.label);
 
   // TMの試合：なぜ練習試合なのかを1行で添える
   const tmS = tmSide(m, cat);
@@ -370,7 +395,7 @@ export function standingsView(cat, ctx) {
           ['試', '勝', '分', '敗', '得', '失', '差', '点'].map((x) => h('th', { scope: 'col', class: x === '得' || x === '失' ? 'opt' : null }, x)))),
         // まだどのチームも試合をしていないときは、順位を「–」にする（全チーム1位に見えないように）
         h('tbody', null, st.rows.map((r) => h('tr', { class: `${r.teamId === ctx.myTeam ? 'mine' : ''} ${r.rank <= advance && st.rows.some((x) => x.p > 0) ? 'advance' : ''}` },
-          h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, st.rows.some((x) => x.p > 0) ? r.rank : '–')),
+          h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, st.rows.some((x) => x.p > 0) && !r.withdrawn ? r.rank : '–')),
           h('td', { class: 'team' }, h('div', { class: 'st-team' }, crest(tm[r.teamId], 22), h('span', null, tm[r.teamId] ? (tm[r.teamId].short_name || tm[r.teamId].name) : '-'), isWithdrawn(cat, r.teamId) ? wdBadge() : null,
             r.tied && st.complete ? h('span', { class: 'tie-mark' }, `${manualLabel(cat.config)}待ち`) : null,
             r.lottery ? h('span', { class: 'tie-mark' }, manualLabel(cat.config)) : null)),
@@ -438,7 +463,7 @@ function rankLeagueCard(cat, name, st, ctx, tm) {
         ['試', '勝', '分', '敗', '得', '失', '差', '点'].map((x) => h('th', { scope: 'col', class: x === '得' || x === '失' ? 'opt' : null }, x)))),
       h('tbody', null, st.rows.map((r) => h('tr', { class: r.teamId === ctx.myTeam ? 'mine' : '' },
         // 全体の順位は順位の数字の下に小さく（横幅を取らない）
-        h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, r.rank), st.complete && !r.tied ? h('span', { class: 'rank-all' }, `全体${(st.offset || 0) + r.rank}位`) : null),
+        h('td', { class: 'rank' }, h('span', { class: 'rank-no' }, r.withdrawn ? '–' : r.rank), st.complete && !r.tied && !r.withdrawn ? h('span', { class: 'rank-all' }, `全体${(st.offset || 0) + r.rank}位`) : null),
         h('td', { class: 'team' }, h('div', { class: 'st-team' }, crest(tm[r.teamId], 22), h('span', null, tm[r.teamId] ? (tm[r.teamId].short_name || tm[r.teamId].name) : '-'), isWithdrawn(cat, r.teamId) ? wdBadge() : null,
           r.tied && st.complete ? h('span', { class: 'tie-mark' }, `${manualLabel(cat.config)}待ち`) : null,
           r.lottery ? h('span', { class: 'tie-mark' }, manualLabel(cat.config)) : null)),
@@ -477,7 +502,7 @@ export function finalRankingView(cat, ctx) {
       const ph = r.rank <= 3 && ctx.photoOf ? ctx.photoOf(tm[r.teamId]) : null;
       return h('div', { class: `p r${r.rank}${r.teamId === ctx.myTeam ? ' mine' : ''}${ph ? ' has-photo' : ''}` },
         ph ? h('img', { class: 'p-photo', src: ph, alt: `${tm[r.teamId] ? tm[r.teamId].name : ''}の写真`, loading: 'lazy' }) : null,
-        h('span', { class: 'r' }, `${r.rank}位`), crest(tm[r.teamId], 32), h('strong', null, tm[r.teamId] ? tm[r.teamId].name : '-'),
+        h('span', { class: 'r' }, r.withdrawn ? '棄権' : `${r.rank}位`), crest(tm[r.teamId], 32), h('strong', null, tm[r.teamId] ? tm[r.teamId].name : '-'),
         multi && champOf[r.rank] ? h('span', { class: 'champ-tag', title: `${champOf[r.rank].name} 優勝` }, icon('trophy'), `${champOf[r.rank].name.replace(/トーナメント$/, '')}優勝`) : null);
     })));
 }
@@ -499,7 +524,7 @@ export function bracketView(cat, ctx) {
   // リーグ戦の段（下位リーグなど）は、トーナメント表の後に順位表として載せる
   const leagues = ctx.only !== undefined || ctx.noLeagues ? [] : Object.keys(cat.standings || {}).filter((g) => cat.standings[g].placement);
   if (!ko.length) {
-    if (leagues.length) return h('div', null, finalRankingView(cat, ctx), h('div', { class: 'rank-leagues' }, standingsView(cat, { ...ctx, only: leagues })));
+    if (leagues.length) return h('div', null, ctx.noRanking ? null : finalRankingView(cat, ctx), h('div', { class: 'rank-leagues' }, standingsView(cat, { ...ctx, only: leagues })));
     return h('p', { class: 'empty' }, 'トーナメントはありません');
   }
   const cache = { teams: teamMap(cat), codes: codeMap(cat) };
@@ -569,7 +594,7 @@ export function bracketView(cat, ctx) {
         h('div', { class: 'tree-scroll' }, h('div', { class: 'tree-root' }, node(r)))))) : null);
   };
 
-  const ranking = ctx.only !== undefined ? null : finalRankingView(cat, ctx);
+  const ranking = ctx.only !== undefined || ctx.noRanking ? null : finalRankingView(cat, ctx);
   if (ranking) { ranking.id = 'bk-rank'; ranking.classList.add('bk-target'); }
   const secEls = sections.map((sec, si) => {
     const el = h('section', { class: 'bk-target', id: `bk-${si}` },

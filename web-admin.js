@@ -6,7 +6,7 @@ import { openPrintDialog, printParking, periodText as printPeriod } from './web-
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
 import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts } from './web-ui.js';
 import { openReportLink } from './web-report.js';
-import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide } from './web-views.js';
+import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
 
 const STATUS = {
   draft: { label: '準備中', note: '閲覧ページは非公開です。自由に編集できます。' },
@@ -2975,13 +2975,16 @@ async function tournamentView(root, id, navigate) {
           const away = sideInfo(m, 'away', fakeCat, cache).text;
           const sc = m.status !== 'none' && m.home_score != null ? `　${m.home_score}-${m.away_score}` : '';
           const clickable = opts.onPick && (opts.editable || (opts.live && m.status === 'none'));
+          // 開催中の当日：いまそのコートで行っている試合と、遅れている試合に印（結果の入り方から判断）
+          const now = data.tournament && data.tournament.status === 'live' && !opts.breaks ? statusOf(m, cat, data.tournament).key : null;
           return h('td', null, h(clickable ? 'button' : 'div', {
-            class: `cell${st.moveSel === m.id ? ' selected' : ''}${warnIds.has(m.id) ? ' warn' : ''}`,
+            class: `cell${st.moveSel === m.id ? ' selected' : ''}${warnIds.has(m.id) ? ' warn' : ''}${now === 'playing' ? ' now' : now === 'late' ? ' late' : ''}`,
             type: clickable ? 'button' : null,
             onclick: clickable ? () => opts.onPick(m, s, c) : null,
             'aria-pressed': clickable && opts.editable ? String(st.moveSel === m.id) : null,
           },
-          h('span', { class: 'cl' }, `${m.label}${m.start_min !== rowTime || m.time_changed ? `　${toHHMM(m.start_min)}` : ''}${m.status === 'confirmed' ? '　確定' : m.status === 'provisional' ? '　仮登録' : ''}`),
+          h('span', { class: 'cl' }, `${m.label}${m.start_min !== rowTime || m.time_changed ? `　${toHHMM(m.start_min)}` : ''}${m.status === 'confirmed' ? '　確定' : m.status === 'provisional' ? '　仮登録' : ''}`,
+            now === 'playing' ? h('span', { class: 'now-tag' }, '試合中') : now === 'late' ? h('span', { class: 'now-tag' }, '遅れ') : null),
           `${home} - ${away}${sc}`));
         })));
     }
@@ -3001,7 +3004,7 @@ async function tournamentView(root, id, navigate) {
     let dayNow = Array.from({ length: days }, (_, d) => d).find((d) => unplayed(d).length) ?? 0;
     const f = {
       op: 'shift', day: dayNow, from: timesOf(dayNow)[0] ?? 0, minutes: 15, start: timesOf(dayNow)[0] ?? 0,
-      periods: cfg.periods, halfMinutes: cfg.halfMinutes, halftimeMinutes: cfg.halftimeMinutes, intervalMinutes: cfg.intervalMinutes, saveConfig: true,
+      periods: cfg.periods, halfMinutes: cfg.halfMinutes, halftimeMinutes: cfg.halftimeMinutes, intervalMinutes: cfg.intervalMinutes, saveConfig: true, ids: new Set(),
     };
     const hist = ((await run(() => api('GET', `/api/admin/categories/${cat.id}/retime/history`))) || { history: [] }).history;
     const content = h('div');
@@ -3009,6 +3012,7 @@ async function tournamentView(root, id, navigate) {
     const OPS = [
       ['shift', 'まとめてずらす（全コート）', '雨で中断・再開、全体の繰り上げ・繰り下げ、2日目の開始時刻の変更など'],
       ['repack', '試合時間を変えて組み直す', '途中から「15分ハーフ → 12分ハーフ」にするなど。以降の時刻を詰め直します'],
+      ['picked', '選んだ試合だけずらす', '遅れているコートの試合だけなど、試合を選んで時刻をずらします（ほかの試合はそのまま）'],
       ['moveday', '終わらなかった試合を翌日に移す', '指定した時刻以降のまだ行っていない試合を、翌日の最初に入れます（翌日の試合は後ろにずれます）'],
     ];
     const num = (k, label, min, max) => h('label', { class: 'field' }, h('span', null, label),
@@ -3023,11 +3027,11 @@ async function tournamentView(root, id, navigate) {
         h('div', { class: 'grid-form', style: { marginTop: '10px' } },
           days > 1 ? h('label', { class: 'field' }, h('span', null, '日'), h('select', { onchange: (e) => { f.day = Number(e.target.value); f.from = timesOf(f.day)[0] ?? 0; f.start = f.from; form(); } },
             Array.from({ length: days }, (_, d) => h('option', { value: d, selected: f.day === d }, dayLabel(cat, d, data.tournament, true))))) : null,
-          h('label', { class: 'field' }, h('span', null, '対象（この時刻以降のまだ行っていない試合）'),
+          f.op === 'picked' ? null : h('label', { class: 'field' }, h('span', null, '対象（この時刻以降のまだ行っていない試合）'),
             times.length ? h('select', { onchange: (e) => { f.from = Number(e.target.value); f.start = f.from; form(); } },
               times.map((v) => h('option', { value: v, selected: f.from === v }, `${toHHMM(v)} 以降（${unplayed(f.day).filter((m) => m.start_min >= v).length}試合）`)))
               : h('span', { class: 'muted small' }, 'この日はまだ行っていない試合がありません')),
-          f.op === 'shift' ? h('label', { class: 'field' }, h('span', null, 'ずらす時間（分・マイナスで前倒し）'),
+          f.op === 'shift' || f.op === 'picked' ? h('label', { class: 'field' }, h('span', null, 'ずらす時間（分・マイナスで前倒し）'),
             h('input', { type: 'number', min: -600, max: 600, step: 5, value: f.minutes, oninput: (e) => { f.minutes = Number(e.target.value); } })) : null,
           f.op === 'repack' ? [
             h('label', { class: 'field' }, h('span', null, '最初の試合の開始'), h('input', { type: 'time', value: toHHMM(f.start), oninput: (e) => { if (e.target.value) f.start = fromHHMM(e.target.value); } })),
@@ -3038,12 +3042,38 @@ async function tournamentView(root, id, navigate) {
             num('intervalMinutes', '試合間隔（分）', 0, 120),
             h('label', { class: 'check', style: { gridColumn: '1 / -1' } }, h('input', { type: 'checkbox', checked: f.saveConfig, onchange: (e) => { f.saveConfig = e.target.checked; } }),
               'この試合時間を設定にも反映する（パンフレットや要項の「試合時間」の表示に使われます）')] : null),
+        f.op === 'picked' ? pickList() : null,
         h('p', { class: 'muted small' }, '結果が入った試合は動きません。反映する前に、変更される試合と注意点を確認できます。反映した後も「直前の調整を元に戻す」で戻せます。'),
         h('div', { class: 'actions' },
           h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => dlg.close() }, 'キャンセル'),
-          h('button', { class: 'btn btn-primary', type: 'button', disabled: !times.length, onclick: preview }, '確認する')));
+          h('button', { class: 'btn btn-primary', type: 'button', disabled: !times.length || (f.op === 'picked' && !f.ids.size), onclick: preview }, f.op === 'picked' ? `確認する（${f.ids.size}試合）` : '確認する')));
     };
-    const payload = () => ({ op: f.op, day: f.day, from: f.from, minutes: f.minutes, start: f.start, periods: f.periods, halfMinutes: f.halfMinutes,
+    // 選んだ試合だけずらす：その日のまだ行っていない試合を、時刻ごと・コートの順に並べて選ぶ
+    const pickList = () => {
+      const names = { teams: teamMap(cat), codes: codeMap(cat) };
+      const list = unplayed(f.day).sort((a, b) => a.start_min - b.start_min || a.court - b.court);
+      const courts = [...new Set(list.map((m) => m.court))].sort((a, b) => a - b);
+      const toggle = (ids, on) => {
+        for (const id of ids) { if (on) f.ids.add(id); else f.ids.delete(id); }
+        const y = content.querySelector('.pick-list')?.scrollTop || 0; // 選び直しても一覧の位置はそのまま
+        form();
+        const el = content.querySelector('.pick-list'); if (el) el.scrollTop = y;
+      };
+      return h('div', { class: 'pick-wrap' },
+        h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
+          h('span', { class: 'small', style: { fontWeight: 700 } }, 'コートでまとめて選ぶ：'),
+          courts.map((c) => {
+            const ids = list.filter((m) => m.court === c).map((m) => m.id);
+            const all = ids.every((id) => f.ids.has(id));
+            return h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(all), onclick: () => toggle(ids, !all) }, courtName(cfg, c));
+          }),
+          f.ids.size ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { f.ids.clear(); form(); } }, '選択を解除') : null),
+        h('div', { class: 'pick-list' }, list.map((m) => h('label', { class: `check pick-row${f.ids.has(m.id) ? ' on' : ''}` },
+          h('input', { type: 'checkbox', checked: f.ids.has(m.id), onchange: (e) => toggle([m.id], e.target.checked) }),
+          h('b', null, toHHMM(m.start_min)), h('span', { class: 'pick-court' }, courtName(cfg, m.court)),
+          h('span', { class: 'pick-teams' }, `${sideInfo(m, 'home', cat, names).text} - ${sideInfo(m, 'away', cat, names).text}`)))));
+    };
+    const payload = () => ({ op: f.op, ids: [...f.ids], day: f.day, from: f.from, minutes: f.minutes, start: f.start, periods: f.periods, halfMinutes: f.halfMinutes,
       halftimeMinutes: f.halftimeMinutes, intervalMinutes: f.intervalMinutes, saveConfig: f.saveConfig });
     const preview = async () => {
       const r = await run(() => api('POST', `/api/admin/categories/${cat.id}/retime`, { ...payload(), dryRun: true }));

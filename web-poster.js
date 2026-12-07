@@ -1,8 +1,8 @@
 // 結果一覧（ポスター）：最終順位・参加チームの一覧を、SNS用の画像（PNG）や PDF にする
 // ブラウザの Canvas で直接描く（外部のサービスは使わない）
-import { h, mount, modal, toast, run, resizeBanner, saveImages } from './web-ui.js';
+import { h, mount, modal, toast, run, resizeBanner, saveImages, toHHMM } from './web-ui.js';
 import { api } from './web-api.js';
-import { teamMap, codeMap, sideInfo, courtName, dayOf, dayLabel, isRankLeague, winnerSide } from './web-views.js';
+import { teamMap, codeMap, sideInfo, courtName, dayOf, dayLabel, dayDate, isRankLeague, winnerSide } from './web-views.js';
 import { runPrint } from './web-print.js';
 
 const SIZES = {
@@ -199,7 +199,7 @@ export async function drawPoster(canvas, t, cat, o) {
       const x = pad + c * (colW + colGap), cy = top + kk * rowH + rowH / 2;
       if (o.myTeam && r.team.id === o.myTeam) { ctx.fillStyle = hexA(accent, 0.2); rr(ctx, x - 8 * u, cy - rowH / 2 + 3, colW + 16 * u, rowH - 6, 12 * u); ctx.fill(); }
       ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = Math.max(1, 1.2 * u); ctx.beginPath(); ctx.moveTo(x, cy + rowH / 2); ctx.lineTo(x + colW, cy + rowH / 2); ctx.stroke();
-      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = o.kind === 'ranking' ? '#a8a29e' : accent; ctx.font = `900 ${fs * 0.9}px ${FONT}`; ctx.fillText(String(r.no), x + noW - 6 * u, cy + fs * 0.03);
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = o.kind === 'ranking' ? '#a8a29e' : accent; ctx.font = `900 ${typeof r.no === 'number' ? fs * 0.9 : fs * 0.5}px ${FONT}`; ctx.fillText(String(r.no), x + noW - 6 * u, cy + fs * 0.03);
       let nx = x + noW + 8 * u;
       if (o.showTeamLogo) { crestModern(ctx, logos[r.i], r.team, nx + cs / 2, cy, cs, false); nx += cs + 14 * u; }
       nameFit(ctx, r.team.name, nx, cy, x + colW - nx - 4 * u, fs, '#f5f5f4', 800, 9 * u);
@@ -643,7 +643,7 @@ export async function drawStandingsImage(canvas, t, cat, o = {}) {
         // 順位：1位はアクセントの丸
         const bw = fs * 1.25;
         if (r.rank === 1) { ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(inX + bw / 2, cy, bw / 2, 0, Math.PI * 2); ctx.fill(); }
-        ctx.textAlign = 'center'; ctx.fillStyle = r.rank === 1 ? '#0c0a09' : '#d6d3d1'; ctx.font = `900 ${fs * 0.82}px ${FONT}`; ctx.fillText(String(r.rank), inX + bw / 2, cy + fs * 0.04);
+        ctx.textAlign = 'center'; ctx.fillStyle = r.rank === 1 ? '#0c0a09' : '#d6d3d1'; ctx.font = `900 ${typeof r.rank === 'number' ? fs * 0.82 : fs * 0.5}px ${FONT}`; ctx.fillText(String(r.rank), inX + bw / 2, cy + fs * 0.04);
         let nx = inX + bw + fs * 0.45;
         const team = tm[r.teamId];
         if (o.showTeamLogo !== false) { crestModern(ctx, team && logos[team.id], team, nx + cs / 2, cy, cs, false); nx += cs + fs * 0.4; }
@@ -672,6 +672,7 @@ export function openSnsChooser(t, categories, catId, opts = {}) {
       h('button', { class: 'btn btn-block', type: 'button', onclick: pick(() => openLogoPoster(t, categories, catId, opts)) }, '参加チームのロゴ（全チーム・組ごと）'),
       h('p', { class: 'muted small', style: { margin: 0 } }, '大会の告知や組み合わせの発表に。全チームのロゴを1枚に、または組ごとに1枚ずつ作ります。背景は写真に差し替えられます。'),
       h('button', { class: 'btn btn-block', type: 'button', onclick: pick(() => openStandingsPoster(t, categories, catId)) }, '予選リーグの順位表'),
+      h('button', { class: 'btn btn-block', type: 'button', onclick: pick(() => openBracketPoster(t, categories, catId)) }, 'トーナメント表'),
       h('button', { class: 'btn btn-block', type: 'button', onclick: pick(() => openResultPoster(t, categories, catId, { kind: 'ranking' })) }, '最終結果（順位の一覧）'),
       h('button', { class: 'btn btn-block', type: 'button', onclick: pick(() => openResultPoster(t, categories, catId, { kind: 'teams' })) }, '参加チーム一覧'),
       h('p', { class: 'muted small', style: { margin: 0 } }, '最終順位や参加チームを一覧にした画像（PDFも可）を作ります。')),
@@ -1058,3 +1059,315 @@ export function openLogoPoster(t, categories, catId, opts = {}) {
   });
   redraw();
 }
+
+
+// ======================================================================
+// トーナメント表（SNS画像）：紺の背景に、左にチーム、右へ勝ち上がりの線。チームが多いときは左右から中央の決勝へ
+// 試合の結果が入ると、勝ったチームの線を色で示し、点数を添える
+// ======================================================================
+const BRACKET_THEMES = { navy: ['紺', '#0b1430', '#16224a'], black: ['黒', '#0a0a0a', '#1a1a1a'] };
+
+// トーナメント（上位・中位・下位など）ごとに、木の形にする
+function bracketSections(cat) {
+  const ko = cat.matches.filter((m) => m.stage === 'knockout' && !isRankLeague(m));
+  const secs = [];
+  for (const m of ko) {
+    const name = m.group_label || '';
+    let s = secs.find((x) => x.name === name);
+    if (!s) secs.push((s = { name, list: [] }));
+    s.list.push(m);
+  }
+  const topRank = (s) => Math.min(...s.list.map((m) => m.place_w ?? m.place_l ?? Infinity));
+  return secs.sort((a, b) => topRank(a) - topRank(b));
+}
+function bracketTree(sec) {
+  const byCode = Object.fromEntries(sec.list.map((m) => [m.code, m]));
+  const fed = new Set();
+  for (const m of sec.list) for (const r of [m.home_ref, m.away_ref]) if (r && r.t === 'win' && byCode[r.m]) fed.add(r.m);
+  const roots = sec.list.filter((m) => !fed.has(m.code)).sort((a, b) => (a.place_w ?? a.place_l ?? 999) - (b.place_w ?? b.place_l ?? 999));
+  const build = (m) => ({
+    m,
+    kids: ['home', 'away'].map((side) => {
+      const r = m[`${side}_ref`];
+      return r && r.t === 'win' && byCode[r.m] ? build(byCode[r.m]) : { leaf: true, m, side };
+    }),
+  });
+  const [main, ...others] = roots;
+  return { root: main ? build(main) : null, others };
+}
+
+export async function drawBracketImage(canvas, t, cat, o = {}) {
+  const { w: W, h: H } = SIZES[o.size] || SIZES.sns;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const u = W / 1080; const story = o.size === 'story';
+  const accent = (ACCENTS[o.accent] || ACCENTS.gold)[1];
+  const [, bg1, bg2] = BRACKET_THEMES[o.theme] || BRACKET_THEMES.navy;
+  const sec = bracketSections(cat).find((s) => s.name === o.section) || bracketSections(cat)[0];
+  // 背景：中央が少し明るい紺
+  ctx.fillStyle = bg1; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.7);
+  g.addColorStop(0, bg2); g.addColorStop(1, bg1); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (!sec) { ctx.fillStyle = '#fff'; ctx.font = `700 ${36 * u}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('トーナメントがありません', W / 2, H / 2); return {}; }
+  const { root, others } = bracketTree(sec);
+  const cache = { teams: teamMap(cat), codes: codeMap(cat) };
+  const strip = (label) => (sec.name ? String(label || '').split(`${sec.name} `).join('') : String(label || ''));
+  const wd = new Set(cat.withdrawn_teams || []);
+
+  // 見出し：大会名（大きく中央）と、カテゴリ・トーナメント名の帯
+  const pad = 44 * u;
+  let y = (story ? 230 : 70) * u;
+  const title = o.title || t.name || '';
+  const ts = fitFont(ctx, title, W - pad * 2, 64 * u, 900, 26 * u);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#ffffff'; ctx.font = `900 ${ts}px ${FONT}`;
+  ctx.fillText(title, W / 2, y + ts * 0.9);
+  y += ts * 0.9 + 22 * u;
+  const sub = o.subtitle || `${cat.name} ${sec.name || '決勝トーナメント'}`;
+  const ss = fitFont(ctx, sub, W - pad * 4, 28 * u, 900, 16 * u);
+  ctx.font = `900 ${ss}px ${FONT}`;
+  const pw = Math.min(W - pad * 2, measureW(ctx, sub) + 64 * u), ph = ss + 22 * u;
+  ctx.fillStyle = accent; rr(ctx, W / 2 - pw / 2, y, pw, ph, ph / 2); ctx.fill();
+  ctx.fillStyle = '#0b1430'; ctx.textBaseline = 'middle'; ctx.fillText(sub, W / 2, y + ph / 2 + ss * 0.04);
+  y += ph + 24 * u;
+
+  const lift = story ? 210 * u : 0;
+  const footH = 74 * u;
+  const bottom = H - lift - footH;
+  if (!root) return {};
+
+  // 木の深さ・列・行
+  const depth = (n) => (n.leaf ? 0 : 1 + Math.max(...n.kids.map(depth)));
+  const leavesOf = (n) => (n.leaf ? [n] : n.kids.flatMap(leavesOf));
+  const allLeaves = leavesOf(root);
+  const two = o.layout === 'two' || (o.layout !== 'one' && allLeaves.length > 8 && !root.kids.some((k) => k.leaf));
+  const D = depth(root);
+
+  // 列の見出し（回戦名と、日付・時刻）
+  const headY = y; const headH = 54 * u;
+  const bodyTop = headY + headH + 10 * u;
+  const roundLabel = (ms) => {
+    const m = [...ms].sort((a, b) => a.slot - b.slot || a.start_min - b.start_min)[0];
+    const rn = strip(m.label).replace(/\s*\d+$/, '');
+    const d = dayOf(cat.config, m.slot);
+    const date = dayDate(cat, d, t);
+    const md = date ? (() => { const dt = new Date(`${date}T00:00:00`); return `${dt.getMonth() + 1}/${dt.getDate()}`; })() : `${d + 1}日目`;
+    return [rn, `${md} ${toHHMM(m.start_min)}〜`];
+  };
+  const byLevel = {};
+  const collect = (n, lv) => { if (n.leaf) return; (byLevel[lv] = byLevel[lv] || []).push(n.m); n.kids.forEach((k) => collect(k, lv - 1)); };
+  collect(root, D);
+
+  // チームの枠
+  const leafText = (lf) => {
+    const info = sideInfo(lf.m, lf.side, cat, cache);
+    const ref = lf.m[`${lf.side}_ref`];
+    const id = lf.side === 'home' ? lf.m.home_team_id : lf.m.away_team_id;
+    const tag = id && wd.has(id) ? '棄権' : ref && ref.t === 'grp' ? `${ref.g}組${ref.r}位` : '';
+    return { name: info.placeholder ? (info.tm ? '練習試合' : strip(info.text)) : (info.team && info.team.name) || info.text, ph: !!info.placeholder, tag, id };
+  };
+  const scoreText = (m) => {
+    if (m.status !== 'confirmed' || m.home_score == null) return '';
+    if (m.forfeit) return '不戦勝';
+    return `${m.home_score}-${m.away_score}${m.home_pk != null ? `（PK${m.home_pk}-${m.away_pk}）` : ''}`;
+  };
+  const lineW = Math.max(2, 3 * u);
+
+  // 片側（左→右 か 右→左）を描く。返り値は、その木の出口の座標
+  const drawSide = (node, levels, x0, x1, top, bot, dir, boxW) => {
+    const leaves = leavesOf(node);
+    const n = leaves.length;
+    const rowH = (bot - top) / n;
+    const boxH = Math.min(rowH * 0.78, 62 * u);
+    const fs = Math.max(12 * u, Math.min(boxH * 0.46, 28 * u));
+    const colW = Math.abs(x1 - x0) / levels;
+    const xOf = (lv) => x0 + dir * lv * colW; // 葉は列0（枠の端）
+    // チーム名の文字の大きさはそろえる（長い名前だけ、その名前に合わせて小さくする）
+    const texts = leaves.map(leafText);
+    const fits = texts.map((lt) => fitFont(ctx, lt.name, boxW - (lt.tag ? Math.min(boxW * 0.32, 120 * u) : 0) - 20 * u, fs, 900, 9 * u));
+    const common = Math.max(Math.min(...fits), fs * 0.72);
+    const lfs = Math.max(12 * u, Math.min(colW * 0.13, 17 * u)); // 試合の情報の文字
+    const showInfo = colW >= 74 * u; // 列が狭いときは時刻・コートを省き、点数だけにする
+    let li = 0;
+    const lay = (nd, lv) => {
+      if (nd.leaf) {
+        const cy = top + rowH * (li + 0.5); li++;
+        // 枠
+        const bx = dir > 0 ? x0 - boxW : x0;
+        const lt = texts[li - 1];
+        const tagW = lt.tag ? Math.min(boxW * 0.32, 120 * u) : 0;
+        ctx.fillStyle = lt.ph ? 'rgba(255,255,255,0.14)' : '#ffffff'; rr(ctx, bx, cy - boxH / 2, boxW, boxH, 8 * u); ctx.fill();
+        if (tagW) {
+          ctx.fillStyle = lt.tag === '棄権' ? '#b91c1c' : '#4b5563';
+          const tx = dir > 0 ? bx + boxW - tagW : bx;
+          ctx.save(); rr(ctx, bx, cy - boxH / 2, boxW, boxH, 8 * u); ctx.clip(); ctx.fillRect(tx, cy - boxH / 2, tagW, boxH); ctx.restore();
+          const tfs = fitFont(ctx, lt.tag, tagW - 10 * u, fs * 0.72, 700, 9 * u);
+          ctx.fillStyle = '#ffffff'; ctx.font = `700 ${tfs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lt.tag, tx + tagW / 2, cy + tfs * 0.05);
+        }
+        const nameX = dir > 0 ? bx : bx + tagW;
+        const nfs = Math.min(common, fits[li - 1]);
+        ctx.fillStyle = lt.ph ? 'rgba(255,255,255,0.75)' : lt.id && lt.id === o.myTeam ? '#b45309' : '#0b1430';
+        ctx.font = `900 ${nfs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(lt.name, nameX + (boxW - tagW) / 2, cy + nfs * 0.05);
+        return { x: x0, y: cy };
+      }
+      const pts = nd.kids.map((k) => lay(k, lv - 1));
+      const mx = xOf(lv);
+      const my = (pts[0].y + pts[1].y) / 2;
+      const w = winnerSide(nd.m);
+      // 子からの横線と、縦線（勝った側は色を付けて太く）
+      pts.forEach((p, i) => {
+        const won = w && ((i === 0 && w === 'home') || (i === 1 && w === 'away'));
+        ctx.strokeStyle = won ? accent : 'rgba(255,255,255,0.9)'; ctx.lineWidth = won ? lineW * 1.8 : lineW;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, p.y); ctx.lineTo(mx, my); ctx.stroke();
+      });
+      // 試合の情報（時刻・コート、結果が出たら点数）
+      const info = `${toHHMM(nd.m.start_min)} ${courtName(cat.config, nd.m.court)}`;
+      const sc = scoreText(nd.m);
+      ctx.textAlign = dir > 0 ? 'right' : 'left'; ctx.textBaseline = 'middle';
+      const tx = mx - dir * 8 * u;
+      if (sc) {
+        ctx.fillStyle = accent; ctx.font = `900 ${lfs * 1.15}px ${FONT}`; ctx.fillText(sc, tx, showInfo ? my - lfs * 0.7 : my);
+        if (showInfo) { ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = `700 ${lfs * 0.85}px ${FONT}`; ctx.fillText(info, tx, my + lfs * 0.75); }
+      } else if (showInfo) { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = `700 ${lfs}px ${FONT}`; ctx.fillText(info, tx, my); }
+      return { x: mx, y: my, w };
+    };
+    return { out: lay(node, levels), colW };
+  };
+
+  const crown = (cx, cy, s) => {
+    ctx.fillStyle = accent; ctx.beginPath();
+    ctx.moveTo(cx - s, cy + s * 0.55); ctx.lineTo(cx - s, cy - s * 0.35); ctx.lineTo(cx - s * 0.45, cy + s * 0.05); ctx.lineTo(cx, cy - s * 0.6);
+    ctx.lineTo(cx + s * 0.45, cy + s * 0.05); ctx.lineTo(cx + s, cy - s * 0.35); ctx.lineTo(cx + s, cy + s * 0.55); ctx.closePath(); ctx.fill();
+  };
+  const champName = () => {
+    const w = winnerSide(root.m);
+    if (root.m.status !== 'confirmed' || !w) return null;
+    const info = sideInfo(root.m, w, cat, cache);
+    return info.team ? info.team.name : info.text;
+  };
+  // 列の見出し：列の幅に収まる大きさで（狭いときは日時を2行に分ける）
+  const headText = (x, lines, colW) => {
+    const maxW = colW * 0.94;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    const f1 = fitFont(ctx, lines[0], maxW, 17 * u, 900, 9 * u);
+    ctx.fillStyle = '#ffffff'; ctx.font = `900 ${f1}px ${FONT}`; ctx.fillText(lines[0], x, headY + 18 * u);
+    const f2 = fitFont(ctx, lines[1], maxW, 14 * u, 700, 9 * u);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    if (f2 >= 11 * u || !lines[1].includes(' ')) { ctx.font = `700 ${f2}px ${FONT}`; ctx.fillText(lines[1], x, headY + 38 * u); return; }
+    const [a, b] = lines[1].split(' ');
+    const f3 = fitFont(ctx, a.length > b.length ? a : b, maxW, 13 * u, 700, 8 * u);
+    ctx.font = `700 ${f3}px ${FONT}`; ctx.fillText(a, x, headY + 34 * u); ctx.fillText(b, x, headY + 34 * u + f3 * 1.15);
+  };
+
+  const otherY = others.length ? 30 * u * Math.min(others.length, 3) + 8 * u : 0;
+  const bodyBot = bottom - otherY;
+  if (!two) {
+    const boxW = Math.min(380 * u, W * 0.36);
+    const champW = 190 * u;
+    const x0 = pad + boxW, x1 = W - pad - champW;
+    const { out, colW } = drawSide(root, D, x0, x1, bodyTop, bodyBot, 1, boxW);
+    for (let lv = 1; lv <= D; lv++) if (byLevel[lv]) headText(x0 + (lv - 0.5) * colW, roundLabel(byLevel[lv]), colW);
+    // 決勝の先：冠と優勝チーム
+    ctx.strokeStyle = out.w ? accent : 'rgba(255,255,255,0.9)'; ctx.lineWidth = out.w ? lineW * 1.8 : lineW;
+    ctx.beginPath(); ctx.moveTo(out.x, out.y); ctx.lineTo(out.x + 30 * u, out.y); ctx.stroke();
+    crown(out.x + 30 * u + 34 * u, out.y, 26 * u);
+    const cn = champName();
+    if (cn) { const s = fitFont(ctx, cn, champW - 20 * u, 26 * u, 900, 12 * u); ctx.fillStyle = '#fff'; ctx.font = `900 ${s}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(cn, out.x + 10 * u, out.y + 46 * u); ctx.fillStyle = accent; ctx.font = `900 ${15 * u}px ${FONT}`; ctx.fillText('優勝', out.x + 10 * u, out.y + 74 * u); }
+  } else {
+    // 左右から中央の決勝へ
+    const finalW = 210 * u;
+    const boxW = Math.min(220 * u, W * 0.21);
+    const L = D - 1;
+    const lx0 = pad + boxW, lx1 = W / 2 - finalW / 2 - 14 * u;
+    const rx0 = W - pad - boxW, rx1 = W / 2 + finalW / 2 + 14 * u;
+    const left = drawSide(root.kids[0], L, lx0, lx1, bodyTop, bodyBot, 1, boxW);
+    const right = drawSide(root.kids[1], L, rx0, rx1, bodyTop, bodyBot, -1, boxW);
+    for (let lv = 1; lv <= L; lv++) if (byLevel[lv]) { const lab = roundLabel(byLevel[lv]); headText(lx0 + (lv - 0.5) * left.colW, lab, left.colW); headText(rx0 - (lv - 0.5) * right.colW, lab, right.colW); }
+    const w = winnerSide(root.m);
+    const fy = (left.out.y + right.out.y) / 2;
+    [[left.out, 'home', W / 2 - finalW / 2], [right.out, 'away', W / 2 + finalW / 2]].forEach(([p, side, ex]) => {
+      const won = w === side;
+      ctx.strokeStyle = won ? accent : 'rgba(255,255,255,0.9)'; ctx.lineWidth = won ? lineW * 1.8 : lineW;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(ex, p.y); ctx.stroke();
+    });
+    // 中央の決勝の箱
+    const fh = 132 * u, fx = W / 2 - finalW / 2, fyTop = fy - fh / 2;
+    ctx.fillStyle = 'rgba(11,20,48,0.92)'; rr(ctx, fx, fyTop, finalW, fh, 14 * u); ctx.fill();
+    ctx.strokeStyle = accent; ctx.lineWidth = 3 * u; rr(ctx, fx, fyTop, finalW, fh, 14 * u); ctx.stroke();
+    crown(W / 2, fyTop - 46 * u, 30 * u);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = accent; ctx.font = `800 ${14 * u}px ${FONT}`; ctx.fillText('FINAL', W / 2, fyTop + 24 * u);
+    ctx.fillStyle = '#ffffff'; ctx.font = `900 ${34 * u}px ${FONT}`; ctx.fillText(strip(root.m.label).replace(/\s*\d+$/, '') || '決勝', W / 2, fyTop + 60 * u);
+    const sc = scoreText(root.m);
+    const cn = champName();
+    ctx.font = `700 ${15 * u}px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText(sc ? `${sc}` : `${toHHMM(root.m.start_min)} ${courtName(cat.config, root.m.court)}`, W / 2, fyTop + 94 * u);
+    if (cn) { const s = fitFont(ctx, cn, finalW - 16 * u, 22 * u, 900, 11 * u); ctx.fillStyle = accent; ctx.font = `900 ${s}px ${FONT}`; ctx.fillText(`優勝 ${cn}`, W / 2, fyTop + fh + 30 * u); }
+  }
+
+  // 3位決定戦など（木の外の試合）は下に1行ずつ
+  if (others.length) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    others.slice(0, 3).forEach((m, i) => {
+      const hn = sideInfo(m, 'home', cat, cache), an = sideInfo(m, 'away', cat, cache);
+      const nm = (x) => (x.placeholder ? strip(x.text) : (x.team && x.team.name) || x.text);
+      const sc = scoreText(m);
+      const line = `${strip(m.label).replace(/\s*\d+$/, '')}　${nm(hn)} ${sc || 'vs'} ${nm(an)}　${toHHMM(m.start_min)} ${courtName(cat.config, m.court)}`;
+      const s = fitFont(ctx, line, W - pad * 2, 18 * u, 700, 10 * u);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `700 ${s}px ${FONT}`; ctx.fillText(line, W / 2, bodyBot + 18 * u + i * 30 * u);
+    });
+  }
+  // 下部：会場・日付と INFINEX
+  const fb = H - lift - 30 * u;
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = Math.max(1, 1.5 * u);
+  ctx.beginPath(); ctx.moveTo(pad, fb - 34 * u); ctx.lineTo(W - pad, fb - 34 * u); ctx.stroke();
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  const ff = fitFont(ctx, o.footer || '', W - pad * 2 - 170 * u, 18 * u, 700, 10 * u); ctx.font = `700 ${ff}px ${FONT}`; ctx.fillText(o.footer || '', pad, fb - 10 * u);
+  ctx.textAlign = 'right'; ctx.fillStyle = accent; ctx.font = `900 ${20 * u}px ${FONT}`; ctx.fillText('INFINEX', W - pad, fb - 10 * u);
+  return { two, leaves: allLeaves.length };
+}
+
+// トーナメント表（SNS画像）の画面：管理画面・大会運営者の［SNS画像］から
+export function openBracketPoster(t, categories, catId) {
+  const cats = categories.filter((c) => bracketSections(c).length);
+  if (!cats.length) { toast('トーナメントがありません', true); return; }
+  const cat0 = cats.find((c) => c.id === catId) || cats[0];
+  const o = { catId: cat0.id, section: bracketSections(cat0)[0].name, size: 'sns', accent: 'gold', theme: 'navy', layout: 'auto' };
+  const defaults = () => {
+    const cat = cats.find((c) => c.id === o.catId);
+    if (!bracketSections(cat).some((s) => s.name === o.section)) o.section = bracketSections(cat)[0].name;
+    o.title = t.name; o.subtitle = `${cat.name} ${o.section || '決勝トーナメント'}`;
+    o.footer = [t.venue, periodLabel(t)].filter(Boolean).join('　');
+  };
+  defaults();
+  const canvas = h('canvas', { class: 'poster-canvas' });
+  const paint = latestPainter(canvas);
+  const body = h('div', { class: 'poster' });
+  const redraw = () => { const cat = cats.find((c) => c.id === o.catId); paint((c) => drawBracketImage(c, t, cat, o)); };
+  const sel = (label, key, opts, after) => h('label', { class: 'field' }, h('span', null, label), h('select', { onchange: (e) => { o[key] = e.target.value; if (after) after(); draw(); redraw(); } },
+    opts.map(([v, l]) => h('option', { value: v, selected: o[key] === v }, l))));
+  const txt = (label, key) => h('label', { class: 'field' }, h('span', null, label), h('input', { type: 'text', value: o[key], oninput: (e) => { o[key] = e.target.value; redraw(); } }));
+  const draw = () => {
+    const cat = cats.find((c) => c.id === o.catId);
+    mount(body, h('div', { class: 'poster-preview' }, canvas), h('div', { class: 'poster-form' },
+      cats.length > 1 ? sel('カテゴリ', 'catId', cats.map((c) => [c.id, c.name]), defaults) : null,
+      bracketSections(cat).length > 1 ? sel('トーナメント', 'section', bracketSections(cat).map((s) => [s.name, s.name || '決勝トーナメント']), defaults) : null,
+      sel('形', 'size', [['sns', 'SNS用（縦 4:5）'], ['square', '正方形（1:1）'], ['story', 'ストーリー（9:16）']]),
+      sel('並べ方', 'layout', [['auto', '自動（チームが多いときは左右から）'], ['one', '左から右へ'], ['two', '左右から中央の決勝へ']]),
+      sel('背景', 'theme', Object.entries(BRACKET_THEMES).map(([k, v]) => [k, v[0]])),
+      sel('アクセントの色', 'accent', Object.entries(ACCENTS).map(([k, v]) => [k, v[0]])),
+      txt('タイトル', 'title'), txt('サブタイトル', 'subtitle'), txt('下部の文字', 'footer'),
+      h('p', { class: 'muted small', style: { margin: 0 } }, '試合の結果が確定すると、勝ったチームの線に色が付き、点数が入ります。')));
+  };
+  draw();
+  modal({ title: 'トーナメント表（SNS画像）', content: body, actions: [
+    { label: '閉じる', kind: 'btn-ghost' },
+    { label: '画像を保存', kind: 'btn-primary', onClick: () => { const cat = cats.find((c) => c.id === o.catId); saveImages(canvas, `${t.name}_${cat.name}_${o.section || 'トーナメント'}`.replace(/[\\/:*?"<>|\s]+/g, '_')); return true; } },
+  ] });
+  redraw();
+}
+const periodLabel = (t) => {
+  if (!t.date) return '';
+  const f = (d) => { const x = new Date(`${d}T00:00:00`); return `${x.getFullYear()}.${x.getMonth() + 1}.${x.getDate()}`; };
+  return t.end_date && t.end_date > t.date ? `${f(t.date)} - ${f(t.end_date)}` : f(t.date);
+};

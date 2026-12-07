@@ -2376,3 +2376,21 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .ops-plan.p-invited { background: #ede9fe; color: #6d28d9; }
 .ops-plan.p-ended { background: #fee2e2; color: #b91c1c; }
 @media (max-width: 760px) { .ops-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* 時間の調整：選んだ試合だけずらす */
+.pick-wrap { margin-top: 10px; display: grid; gap: 8px; }
+.pick-list { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.pick-row { display: grid; grid-template-columns: 22px 52px 64px 1fr; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); margin: 0; font-size: 0.9rem; }
+.pick-row:last-child { border-bottom: 0; }
+.pick-row.on { background: color-mix(in srgb, var(--turf, #16a34a) 10%, transparent); }
+.pick-court { color: var(--ink-2); font-size: 0.82rem; }
+.pick-teams { min-width: 0; overflow-wrap: anywhere; }
+/* コートが遅れているとき：予定の時刻を過ぎても前の試合が続いている試合 */
+.mc-st.late { color: #9a3412; background: #ffedd5; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+/* 管理の日程表：いまそのコートで行っている試合・遅れている試合 */
+.sched .cell.now { outline: 3px solid #C8FF3D; outline-offset: -3px; background: color-mix(in srgb, #C8FF3D 22%, var(--surface)); }
+.sched .cell.late { background: #fff7ed; }
+.sched .cell .now-tag { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: #0A0C0B; color: #C8FF3D; }
+.sched .cell.late .now-tag { background: #ffedd5; color: #9a3412; }
+/* 保護者：最終順位のタブ（まだ決まっていないとき） */
+.empty-final { margin-top: 24px; display: grid; justify-items: center; gap: 8px; text-align: center; padding: 36px 16px; border: 1px dashed var(--line); border-radius: 16px; }
+.empty-final .ico { width: 36px; height: 36px; color: var(--ink-3, #9aa5a0); }

@@ -711,7 +711,7 @@ async function publicPayload(db, t, level) {
         config: stripConfig(c.config),
         teams: c.teams.map(({ id, name, base_name, short_name, logo, group_label, master_id }) => ({ id, name, base_name, short_name, logo: t.show_logo ? logoUrl('team', id, logo) : null, group_label, master_id: master_id || null })),
         matches: c.matches.map((m) => maskMatch(m, 'public')),
-        tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches), withdrawn_teams: withdrawnOf(settings, c.id),
+        tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches), ...withdrawnRanks(c, withdrawnOf(settings, c.id)),
       })),
     };
   }
@@ -726,7 +726,7 @@ async function publicPayload(db, t, level) {
       config: stripConfig(c.config),
       teams: c.teams.map(({ id, name, short_name, logo, group_label }) => ({ id, name, short_name, logo: t.show_logo ? logoUrl('team', id, logo) : null, group_label })),
       matches: c.matches.map((m) => maskMatch(m, level)),
-      tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches), withdrawn_teams: withdrawnOf(settings, c.id),
+      tm_teams: tmOf(settings, c.id), tm_opp: tmOppOf(settings, c.matches), ...withdrawnRanks(c, withdrawnOf(settings, c.id)),
     })),
   };
 }
@@ -1585,7 +1585,7 @@ route('GET', '/api/admin/tournaments/:id', async ({ db, params, url, user }) => 
   const out = cats.map((c) => {
     const len = matchLength(c.config);
     const names = Object.fromEntries(c.teams.map((x) => [x.id, x.name]));
-    return { ...c, warnings: scheduleWarnings(c.config, c.matches, (id) => names[id] || '未定'), matchLength: len, tm_teams: tmOf(readSettings(t), c.id), tm_opp: tmOppOf(readSettings(t), c.matches), withdrawn_teams: withdrawnOf(readSettings(t), c.id) };
+    return { ...c, warnings: scheduleWarnings(c.config, c.matches, (id) => names[id] || '未定'), matchLength: len, tm_teams: tmOf(readSettings(t), c.id), tm_opp: tmOppOf(readSettings(t), c.matches), ...withdrawnRanks(c, withdrawnOf(readSettings(t), c.id)) };
   });
   const sponsors = await listSponsors(db, t.id, true);
   const settings = readSettings(t);
@@ -2326,6 +2326,17 @@ async function liveSwap(db, c, t, b) {
 // 棄権したチームのまだ行っていない試合を、相手チームの不戦勝として確定する。
 // 棄権したチームは大会の設定（settings.withdrawn）に記録し、後で決まるトーナメントの試合にも自動で反映する
 const withdrawnOf = (settings, cid) => ((settings.withdrawn || {})[cid] || []);
+// 棄権したチームには順位の数字を付けない（順位表・最終順位では「棄権」と出し、最終順位では一番後ろに回す）。
+// 勝ち上がりの計算（standings.js）はそのまま。表示用のデータだけを差し替える
+function withdrawnRanks(c, withdrawn) {
+  if (!withdrawn.length) return { withdrawn_teams: withdrawn };
+  const wd = new Set(withdrawn);
+  const mark = (r) => (wd.has(r.teamId) ? { ...r, rank: '棄権', withdrawn: true } : r);
+  const standings = Object.fromEntries(Object.entries(c.standings || {}).map(([g, st]) => [g, { ...st, rows: (st.rows || []).map(mark) }]));
+  const fr = c.finalRanking || [];
+  const finalRanking = [...fr.filter((r) => !wd.has(r.teamId)), ...fr.filter((r) => wd.has(r.teamId)).map(mark)];
+  return { withdrawn_teams: withdrawn, standings, finalRanking };
+}
 // 棄権したチームのうち、空いた試合を「トレーニングマッチ（TM）」として表示するチーム（順位は不戦勝のまま）
 const tmOf = (settings, cid) => ((settings.tm || {})[cid] || []);
 // TMの相手（試合ID → 相手チーム名）。そのカテゴリの試合の分だけ出す
@@ -2464,6 +2475,19 @@ function planRetime(cfg, matches, b) {
   const breaks = (cfg.dayBreakSlots || []).slice();
   const dayCount = Math.max(1, cfg.dayCount || 1);
   if (b.op === 'toend') return planToEnd(cfg, matches, b, breaks, dayCount);
+  // 選んだ試合だけをずらす（ほかの試合の時刻は変えない）
+  if (b.op === 'picked') {
+    const ids = new Set((Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 500));
+    const minutes = intIn(b.minutes, -600, 600);
+    if (!minutes) fail(400, 'ずらす時間を分で入力してください（-600〜600）');
+    const targets = matches.filter((m) => ids.has(m.id) && m.status === 'none');
+    if (!targets.length) fail(409, '対象の試合がありません（結果が入った試合は動かせません）');
+    for (const m of targets) {
+      if (m.start_min + minutes < 0 || m.start_min + minutes > 1439) fail(400, '0:00〜23:59の範囲を超えてしまいます。ずらす時間を見直してください');
+      m.start_min += minutes;
+    }
+    return { label: `選んだ${targets.length}試合を${minutes > 0 ? `${minutes}分遅らせる` : `${-minutes}分早める`}`, newBreaks: breaks, cfgPatch: null };
+  }
   const day = intIn(b.day, 0, dayCount - 1);
   if (day == null) fail(400, '日を選んでください');
   const from = intIn(b.from, 0, 1440);
