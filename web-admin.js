@@ -660,6 +660,36 @@ async function opsSummary(navigate, compact) {
           h('span', { class: 'muted small' }, `登録 ${fmt(u.created_at)}・最終ログイン ${fmt(u.last_login_at)}・大会 ${u.tournaments}件${u.cancel_at ? `・${fmt(u.cancel_at)}で終了予定` : ''}`)))) : h('p', { class: 'muted' }, 'まだ登録はありません。')));
 }
 
+// 販売用：団体（登録者）の削除。大会・チームマスタ・発行したアカウントもすべて消える（元に戻せない）
+async function deleteOrg(u, onDone) {
+  const d = await run(() => api('GET', `/api/admin/orgs/${u.id}`));
+  if (!d) return;
+  const f = { confirm: '', cancel: false };
+  modal({
+    title: `${d.org.name}を削除します`,
+    content: h('div', { class: 'stack' },
+      h('div', { class: 'notice error' },
+        h('strong', null, 'この団体のデータはすべて削除され、元に戻せません'),
+        h('ul', { style: { margin: '6px 0 0', paddingLeft: '1.2em' } },
+          h('li', null, `大会 ${d.tournaments}件（試合結果・保護者向けのページ・URLとQRコードを含む）`),
+          h('li', null, `チームマスタ ${d.masters}件`),
+          h('li', null, `発行した大会運営者・スコア管理者 ${d.staff}人`),
+          h('li', null, 'ログイン用のアカウント（', d.org.login_id, '）'))),
+      d.subscription ? h('label', { class: 'check', style: { alignItems: 'flex-start' } }, h('input', { type: 'checkbox', onchange: (e) => { f.cancel = e.target.checked; } }),
+        h('span', null, h('b', null, '有料プランの契約中です。'), 'Stripe の契約もすぐに解約します（日割りの返金はありません）。')) : null,
+      h('label', { class: 'field' }, h('span', null, `確認のため、団体名「${d.org.name}」を入力してください`), h('input', { type: 'text', oninput: (e) => { f.confirm = e.target.value; } })),
+      h('p', { class: 'muted small', style: { margin: 0 } }, '一時的に使えなくするだけなら、「停止」を使ってください（データは残ります）。')),
+    actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: '完全に削除する', kind: 'btn-danger', onClick: async () => {
+      if (f.confirm.trim() !== d.org.name) { toast('団体名が一致しません', true); return true; }
+      if (d.subscription && !f.cancel) { toast('契約の解約にチェックを入れてください', true); return true; }
+      const r = await run(() => api('POST', `/api/admin/orgs/${u.id}/delete`, { confirm: f.confirm.trim(), cancelSubscription: f.cancel }));
+      if (!r) return true;
+      toast(`削除しました（大会${r.tournaments}件${r.canceled ? '・契約を解約' : ''}）`);
+      onDone();
+    } }],
+  });
+}
+
 // 販売用：招待リンク（24時間・1人だけ。登録した団体は有料プランと同じ内容を無料で使える）
 async function invitesPanel() {
   const box = h('section', { class: 'panel' });
@@ -1072,6 +1102,7 @@ async function accountsView(root, navigate) {
         } }, [['free', '無料プラン'], ['paid', '有料プラン'], ['invited', '招待プラン'], ['ended', '契約終了（閲覧のみ）']].map(([v, l]) => h('option', { value: v, selected: (u.plan || 'free') === v }, l))) : null,
         h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editUser(u) }, '編集'),
         u.login_id.includes('@') && r.sales ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetPassword(u) }, 'パスワード再設定'),
+        r.sales && u.role === 'region' ? h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: () => deleteOrg(u, () => accountsView(root, navigate)) }, '削除') : null,
         h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
           const stop = u.active !== 0;
           if (stop && !(await confirmDialog(`${u.name}を停止します`, 'ログインできなくなり、ログイン中の端末もすぐにログアウトされます。大会のデータはそのまま残り、閲覧ページも引き続き見られます。', '停止する', true))) return;

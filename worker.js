@@ -1079,6 +1079,47 @@ route('GET', '/api/admin/ops/summary', async ({ env, db, user }) => {
   return json({ count, newThisMonth, month, tournaments: { total: tours.n || 0, active: tours.active || 0 }, monthly: count.paid * 1000, recent });
 }, 'admin');
 
+// 団体（登録者）の削除：大会・チームマスタ・発行したアカウントなど、その団体のデータをすべて消す（元に戻せない）
+// 有料プランの契約中は、確認のうえ Stripe の契約もすぐに解約する（日割りの返金はしない）
+route('GET', '/api/admin/orgs/:uid', async ({ env, db, params, user }) => {
+  mustSalesSuper(env, user);
+  const u = await db.prepare("SELECT id, name, login_id, plan, sub_status, stripe_subscription_id FROM users WHERE id = ? AND role = 'region'").bind(params.uid).first();
+  if (!u) fail(404, '団体が見つかりません');
+  const n = async (sql) => (await db.prepare(sql).bind(u.id).first()).n;
+  return json({ org: { id: u.id, name: u.name, login_id: u.login_id },
+    tournaments: await n('SELECT COUNT(*) AS n FROM tournaments WHERE owner_id = ?'),
+    masters: await n('SELECT COUNT(*) AS n FROM team_master WHERE owner_id = ?'),
+    staff: await n('SELECT COUNT(*) AS n FROM users WHERE parent_id = ?'),
+    subscription: !!(u.stripe_subscription_id && u.plan === 'paid' && !SUB_ENDED.includes(u.sub_status || '')) });
+}, 'admin');
+route('POST', '/api/admin/orgs/:uid/delete', async ({ req, env, db, params, user }) => {
+  mustSalesSuper(env, user);
+  const b = await body(req);
+  const u = await db.prepare("SELECT * FROM users WHERE id = ? AND role = 'region'").bind(params.uid).first();
+  if (!u) fail(404, '団体が見つかりません');
+  if (String(b.confirm || '').trim() !== u.name) fail(400, '確認のため、団体名を正しく入力してください');
+  const activeSub = !!(u.stripe_subscription_id && u.plan === 'paid' && !SUB_ENDED.includes(u.sub_status || ''));
+  if (activeSub) {
+    if (b.cancelSubscription !== true) fail(409, '有料プランの契約中です。契約の解約にも同意してから削除してください');
+    if (!billingReady(env)) fail(503, 'Stripe の設定がないため、契約を解約できません');
+    await stripeApi(env, 'DELETE', `/subscriptions/${encodeURIComponent(u.stripe_subscription_id)}`);
+  }
+  const tours = (await db.prepare('SELECT * FROM tournaments WHERE owner_id = ?').bind(u.id).all()).results;
+  for (const t of tours) await deleteTournamentData(db, t);
+  const presets = (await db.prepare('SELECT id FROM presets WHERE owner_id = ?').bind(u.id).all()).results;
+  await batchAll(db, [
+    ...presets.map((x) => db.prepare('DELETE FROM assets WHERE owner = ?').bind(`preset:${x.id}`)),
+    db.prepare('DELETE FROM presets WHERE owner_id = ?').bind(u.id),
+    db.prepare('DELETE FROM templates WHERE owner_id = ?').bind(u.id),
+    db.prepare('DELETE FROM team_master WHERE owner_id = ?').bind(u.id),
+    db.prepare('DELETE FROM issuers WHERE owner_id = ?').bind(u.id),
+    db.prepare('DELETE FROM login_tokens WHERE email = ?').bind(u.login_id),
+    db.prepare('DELETE FROM users WHERE parent_id = ?').bind(u.id),
+    db.prepare('DELETE FROM users WHERE id = ?').bind(u.id),
+  ]);
+  return json({ ok: true, tournaments: tours.length, canceled: activeSub });
+}, 'admin');
+
 route('GET', '/api/admin/invites', async ({ env, db, user }) => {
   mustSalesSuper(env, user);
   const r = (await db.prepare(`SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.used_email, i.revoked, u.name AS user_name
