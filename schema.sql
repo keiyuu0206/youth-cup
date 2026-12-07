@@ -167,3 +167,5 @@ CREATE TABLE team_swaps (id TEXT PRIMARY KEY, team_id TEXT NOT NULL, tournament_
 CREATE INDEX idx_team_swaps_t ON team_swaps(tournament_id);
 -- 販売用：メールのリンクでログイン・新規登録（リンクはハッシュで保存）
 CREATE TABLE login_tokens (hash TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL, used_at INTEGER, created_at TEXT NOT NULL);
+-- 販売用：招待リンク（24時間・1人だけ）
+CREATE TABLE invites (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, note TEXT, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at TEXT, used_email TEXT, user_id TEXT, revoked INTEGER NOT NULL DEFAULT 0);

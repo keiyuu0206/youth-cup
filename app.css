@@ -2356,3 +2356,23 @@ div.field > span { display: block; font-size: 0.8rem; font-weight: 700; margin-b
 .myteam-head > .spacer { display: none; }
 .myteam-head strong { display: block; overflow-wrap: anywhere; }
 body.v2 .myteam-head strong { padding-right: 0; }
+
+/* 販売用：システム管理者の登録状況 */
+.ops { margin: 16px 0 20px; }
+.ops-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.ops-tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.ops-tile span { font-size: 0.8rem; color: var(--ink-2); font-weight: 700; }
+.ops-tile strong { font-size: 1.7rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ops-tile small { font-size: 0.75rem; color: var(--ink-2); }
+.ops-tile.paid strong { color: #15803d; }
+.ops-tile.invited strong { color: #7c3aed; }
+.ops-tile.ended strong { color: #b91c1c; }
+.ops-recent { display: grid; gap: 6px; }
+.ops-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.ops-row.off { opacity: .55; }
+.ops-row .btn { margin-left: auto; }
+.ops-plan { font-size: 0.72rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+.ops-plan.p-paid { background: #dcfce7; color: #15803d; }
+.ops-plan.p-invited { background: #ede9fe; color: #6d28d9; }
+.ops-plan.p-ended { background: #fee2e2; color: #b91c1c; }
+@media (max-width: 760px) { .ops-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

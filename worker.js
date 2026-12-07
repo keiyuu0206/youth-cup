@@ -180,7 +180,10 @@ async function ensureSchema(db) {
   await addCol('users', 'plan', 'TEXT');
   // 販売用：Stripe の契約（月額）。解約予定日・期間の終わりは表示用
   for (const col of ['stripe_customer_id', 'stripe_subscription_id', 'sub_status', 'period_end', 'cancel_at']) await addCol('users', col, 'TEXT');
-  await db.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, received_at TEXT NOT NULL)').run(); // 販売用の料金プラン（空＝無料、paid＝有料、ended＝契約終了で閲覧のみ）
+  await db.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, received_at TEXT NOT NULL)').run();
+  // 販売用：招待リンク（システム管理者が発行。24時間・1人だけ。リンクはハッシュで保存）
+  await db.prepare(`CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, note TEXT, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL,
+    used_at TEXT, used_email TEXT, user_id TEXT, revoked INTEGER NOT NULL DEFAULT 0)`).run(); // 販売用の料金プラン（空＝無料、paid＝有料、ended＝契約終了で閲覧のみ）
   // 全体管理者の大会を地域管理者に共有（'all' = すべての地域管理者、["ユーザーID", ...] = 選んだ地域管理者）
   await addCol('tournaments', 'shared_with', 'TEXT');
   // 閲覧ページ向けの版：保護者に見える内容が変わったときだけ上げる（関係者の仮登録では上げない）
@@ -306,12 +309,14 @@ const isSuper = (user) => user && user.role === 'super';
 const PLANS = {
   free: { label: '無料プラン', tournaments: 1, teams: 10 },
   paid: { label: '有料プラン', tournaments: 20, teams: null }, // チーム数は通常の上限まで
+  invited: { label: '招待プラン', tournaments: 20, teams: null }, // 招待リンクで登録：有料プランと同じ内容を無料で
   ended: { label: 'ご契約終了（閲覧のみ）', tournaments: 0, teams: 0 },
 };
-const planKey = (env, user) => (env.EDITION !== 'sales' || !user || isSuper(user) ? null : user.plan === 'paid' ? 'paid' : user.plan === 'ended' ? 'ended' : 'free');
+const planKey = (env, user) => (env.EDITION !== 'sales' || !user || isSuper(user) ? null : ['paid', 'invited', 'ended'].includes(user.plan) ? user.plan : 'free');
 const ENDED_MSG = 'ご契約が終了しているため、閲覧だけできます。続けて使う場合は、有料プランをお申し込みください';
 // 大会を1つ増やせるか（replacing：作成と同時に削除する元の大会。無料プランの「コピーして次の大会へ」）
 async function mustTournamentRoom(env, db, user, replacing = null) {
+  if (isSales(env) && isSuper(user)) fail(403, 'システム管理者は大会を作成しません（大会は各団体が作成します）');
   const k = planKey(env, user);
   if (!k) return;
   if (k === 'ended') fail(402, ENDED_MSG, { code: 'plan_ended' });
@@ -972,6 +977,7 @@ route('POST', '/api/billing/checkout', async ({ env, db, url, user }) => {
   if (!rl.ok) fail(429, '操作の回数が上限に達しました。しばらくしてからお試しください');
   const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first();
   if (u.plan === 'paid' && !SUB_ENDED.includes(u.sub_status || '')) fail(409, 'すでに有料プランをご利用中です');
+  if (u.plan === 'invited') fail(409, '招待プラン（有料プランと同じ内容）をご利用中のため、お申し込みは不要です');
   const params = {
     mode: 'subscription',
     'line_items[0][price]': env.STRIPE_PRICE_ID,
@@ -1051,6 +1057,118 @@ route('POST', '/api/stripe/webhook', async ({ req, env, db }) => {
   }
   await db.prepare('INSERT OR IGNORE INTO stripe_events (id, received_at) VALUES (?, ?)').bind(ev.id, now()).run();
   return json({ ok: true });
+});
+
+// ---------- 販売用：システム管理者の運営画面（登録状況・招待リンク） ----------
+const mustSalesSuper = (env, user) => {
+  if (!isSales(env)) fail(404, 'APIが見つかりません');
+  if (!isSuper(user) || user.viewer) fail(403, 'システム管理者だけが使える機能です');
+};
+// 登録状況：プランごとの団体数、大会数、最近の登録
+route('GET', '/api/admin/ops/summary', async ({ env, db, user }) => {
+  mustSalesSuper(env, user);
+  const plans = (await db.prepare("SELECT IFNULL(plan, 'free') AS plan, active, COUNT(*) AS n FROM users WHERE role = 'region' GROUP BY IFNULL(plan, 'free'), active").all()).results;
+  const count = { free: 0, paid: 0, invited: 0, ended: 0, stopped: 0, total: 0 };
+  for (const r of plans) { count.total += r.n; if (!r.active) count.stopped += r.n; else count[r.plan] = (count[r.plan] || 0) + r.n; }
+  const month = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 7);
+  const newThisMonth = (await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'region' AND substr(created_at, 1, 7) = ?").bind(month).first()).n;
+  const tours = (await db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status IN ('published', 'live') THEN 1 ELSE 0 END) AS active FROM tournaments WHERE owner_id IN (SELECT id FROM users WHERE role = 'region')").first());
+  const recent = (await db.prepare(`SELECT u.id, u.name, u.login_id, IFNULL(u.plan, 'free') AS plan, u.active, u.created_at, u.last_login_at, u.cancel_at,
+      (SELECT COUNT(*) FROM tournaments t WHERE t.owner_id = u.id) AS tournaments
+    FROM users u WHERE u.role = 'region' ORDER BY u.created_at DESC LIMIT 30`).all()).results;
+  return json({ count, newThisMonth, month, tournaments: { total: tours.n || 0, active: tours.active || 0 }, monthly: count.paid * 1000, recent });
+}, 'admin');
+
+route('GET', '/api/admin/invites', async ({ env, db, user }) => {
+  mustSalesSuper(env, user);
+  const r = (await db.prepare(`SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.used_email, i.revoked, u.name AS user_name
+    FROM invites i LEFT JOIN users u ON u.id = i.user_id ORDER BY i.created_at DESC LIMIT 100`).all()).results;
+  return json({ invites: r, now: Math.floor(Date.now() / 1000) });
+}, 'admin');
+route('POST', '/api/admin/invites', async ({ req, env, db, url, user }) => {
+  mustSalesSuper(env, user);
+  const b = await body(req);
+  const token = b64url(crypto.getRandomValues(new Uint8Array(24)));
+  const id = uid();
+  const expiresAt = Math.floor(Date.now() / 1000) + 24 * 3600;
+  await db.prepare('INSERT INTO invites (id, token_hash, note, created_at, expires_at) VALUES (?, ?, ?, ?, ?)').bind(id, await sha256hex(token), clip(b.note, 100) || null, now(), expiresAt).run();
+  // リンクはこの応答でだけ返す（保存するのはハッシュだけ）
+  return json({ ok: true, id, expiresAt, link: `${url.origin}/admin?invite=${token}` });
+}, 'admin');
+route('DELETE', '/api/admin/invites/:id', async ({ env, db, params, user }) => {
+  mustSalesSuper(env, user);
+  await db.prepare('UPDATE invites SET revoked = 1 WHERE id = ? AND used_at IS NULL').bind(params.id).run();
+  return json({ ok: true });
+}, 'admin');
+
+// 招待リンクがまだ使えるか（画面の表示を決めるため）
+async function inviteRow(db, token) {
+  if (!token || token.length > 100) return null;
+  return db.prepare('SELECT * FROM invites WHERE token_hash = ?').bind(await sha256hex(token)).first();
+}
+const inviteState = (inv) => (!inv || inv.revoked ? 'invalid' : inv.used_at ? 'used' : inv.expires_at < Date.now() / 1000 ? 'expired' : 'ok');
+const INVITE_MSG = { invalid: 'この招待リンクは使えません', used: 'この招待リンクはすでに使われています', expired: 'この招待リンクの有効期限（24時間）が切れています' };
+route('POST', '/api/auth/invite/check', async ({ req, env, db }) => {
+  if (!isSales(env)) fail(404, 'APIが見つかりません');
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (!(await rateLimit(db, `invite:${ip}`, 30, 900)).ok) fail(429, 'しばらくしてからお試しください');
+  const b = await body(req);
+  const st = inviteState(await inviteRow(db, String(b.token || '')));
+  if (st !== 'ok') fail(400, INVITE_MSG[st]);
+  return json({ ok: true });
+});
+// 招待を使う：ログイン中の団体ならその団体に、そうでなければ新しく登録してそのままログイン（有料プランと同じ内容を無料で）
+route('POST', '/api/auth/invite/accept', async ({ req, env, db, url }) => {
+  if (!isSales(env)) fail(404, 'APIが見つかりません');
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (!(await rateLimit(db, `invite:${ip}`, 30, 900)).ok) fail(429, 'しばらくしてからお試しください');
+  const b = await body(req);
+  const token = String(b.token || '');
+  const inv = await inviteRow(db, token);
+  const st = inviteState(inv);
+  if (st !== 'ok') fail(400, INVITE_MSG[st]);
+  const me = await currentUser(req, env, db);
+  let target = null;
+  let email = '';
+  if (me) {
+    if (me.role !== 'region') fail(403, '招待リンクは、団体のアカウントで使えます。いったんログアウトしてから開いてください');
+    target = await db.prepare('SELECT * FROM users WHERE id = ?').bind(me.id).first();
+    email = target.login_id;
+  } else {
+    email = clip(b.email, 120).toLowerCase();
+    const orgName = clip(b.name, 60);
+    if (!EMAIL_RE.test(email)) fail(400, 'メールアドレスを正しく入力してください');
+    if (!orgName) fail(400, '団体名を入力してください');
+    if (b.agree !== true) fail(400, '利用規約とプライバシーポリシーへの同意が必要です');
+    // 登録済みのアドレスは、本人のログインを確かめてから使ってもらう（他人のアカウントを書き換えられないように）
+    if (await db.prepare('SELECT id FROM users WHERE login_id = ?').bind(email).first()) {
+      fail(409, 'このメールアドレスはすでに登録されています。先にログインしてから、もう一度この招待リンクを開いてください');
+    }
+  }
+  if (target && target.plan === 'paid' && !SUB_ENDED.includes(target.sub_status || '')) fail(409, 'すでに有料プランをご利用中です。招待リンクは別の方にお使いください');
+  // 1回限り：使える招待だけを使用済みにする（同時に2人が押しても1人だけ）
+  const nowSec = Math.floor(Date.now() / 1000);
+  const r = await db.prepare('UPDATE invites SET used_at = ?, used_email = ? WHERE id = ? AND used_at IS NULL AND revoked = 0 AND expires_at > ?').bind(now(), email, inv.id, nowSec).run();
+  if (!r.meta || !r.meta.changes) fail(400, INVITE_MSG.used);
+  let headers = {};
+  if (target) {
+    await db.prepare("UPDATE users SET plan = 'invited', updated_at = ? WHERE id = ?").bind(now(), target.id).run();
+  } else {
+    const hp = await hashPassword(b64url(crypto.getRandomValues(new Uint8Array(24))));
+    const id = crypto.randomUUID();
+    await db.prepare("INSERT INTO users (id, login_id, name, region, role, pass_hash, pass_salt, iterations, active, session_ver, plan, created_at, updated_at, last_login_at) VALUES (?, ?, ?, NULL, 'region', ?, ?, ?, 1, 1, 'invited', ?, ?, ?)")
+      .bind(id, email, clip(b.name, 60), hp.hash, hp.salt, hp.iterations, now(), now(), now()).run();
+    target = { id, session_ver: 1, name: clip(b.name, 60) };
+    headers = { 'Set-Cookie': await issueAdmin(env, id, 1, EMAIL_SESSION_TTL) };
+  }
+  await db.prepare('UPDATE invites SET user_id = ? WHERE id = ?').bind(target.id, inv.id).run();
+  try {
+    await sendMail(env, email, '【INFINEX 大会運営】ご招待ありがとうございます', [
+      `${target.name || ''} 様`, '招待プラン（有料プランと同じ内容）でご利用いただけるようになりました。',
+      '次からは、ログイン画面でこのメールアドレスを入れると、ログイン用のリンクが届きます（パスワードは不要です）。',
+    ], `${url.origin}/admin`, '管理画面を開く');
+  } catch { /* メールが送れなくても、登録は済んでいる */ }
+  return json({ ok: true }, 200, headers);
 });
 
 // ---------- 販売用：メールのリンクでログイン・新規登録 ----------
@@ -1345,7 +1463,7 @@ route('PATCH', '/api/admin/users/:uid', async ({ req, db, params, user }) => {
   }
   // 販売用：料金プラン（全体管理者が手動で変える。支払いの仕組みからも変わる）
   if (b.plan !== undefined && u.role === 'region') {
-    await db.prepare('UPDATE users SET plan = ? WHERE id = ?').bind(['paid', 'ended'].includes(b.plan) ? b.plan : null, u.id).run();
+    await db.prepare('UPDATE users SET plan = ? WHERE id = ?').bind(['paid', 'invited', 'ended'].includes(b.plan) ? b.plan : null, u.id).run();
   }
   const active = b.active !== undefined ? (b.active ? 1 : 0) : u.active;
   if (active !== u.active) ver += 1; // 停止したら、すぐにログアウトさせる
@@ -2914,6 +3032,7 @@ route('POST', '/api/admin/restore', async ({ req, env, db, user }) => {
   const b = await body(req);
   const bundle = b && b.bundle;
   if (!bundle || typeof bundle !== 'object' || !bundle.tournament || !Array.isArray(bundle.categories)) fail(400, 'バックアップのファイルの形式が正しくありません');
+  if (isSales(env) && isSuper(user)) fail(403, 'システム管理者は大会を作成しません（大会は各団体が作成します）');
   if (planKey(env, user)) {
     await mustTournamentRoom(env, db, user);
     if (bundle.categories.length > 1) fail(402, CAT_MSG, { code: 'plan_limit', what: 'categories' });

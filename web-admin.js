@@ -406,6 +406,7 @@ export async function admin(root, path, navigate) {
   try { me = await api('GET', '/api/admin/me'); } catch (e) { return mount(root, h('p', { class: 'empty' }, e.message)); }
   // 販売用：メールのリンク（?login=…）から開いたとき
   const qs = new URLSearchParams(location.search);
+  if (qs.get('invite')) return inviteView(root, qs.get('invite'), me, () => { history.replaceState(null, '', '/admin'); location.href = '/admin'; });
   if (qs.get('login')) return magicView(root, qs.get('login'), () => { history.replaceState(null, '', '/admin'); admin(root, '/admin', navigate); });
   if (!me.admin) return loginView(root, () => admin(root, path, navigate));
   ME = me.user;
@@ -540,7 +541,7 @@ function adminHeader(title, navigate, back, status) {
     ...headActions([
       canOpMode() ? (OP_MODE ? { label: '管理者モードに戻る', cls: 'btn btn-sm btn-primary', onClick: () => setOpMode(false) }
         : { label: '運営者モードへ', onClick: () => setOpMode(true) }) : null,
-      isSuperUser() ? { label: 'アカウント管理', onClick: () => navigate('/admin/accounts') } : null,
+      isSuperUser() ? { label: SALES ? '団体・契約・招待' : 'アカウント管理', onClick: () => navigate('/admin/accounts') } : null,
       ME && !isViewer() && !isOp() ? { label: 'アカウント追加', onClick: () => navigate('/admin/scorers') } : null,
       ME && !isOp() ? { label: 'チームマスタ', onClick: () => navigate('/admin/masters') } : null,
       ME && !isOp() && !isViewer() ? { label: '発行元（領収書）', onClick: () => navigate('/admin/issuer') } : null,
@@ -598,6 +599,99 @@ function changePassword() {
 }
 
 // ---------- ログイン ----------
+
+// 販売用：招待リンクを開いた画面（有料プランと同じ内容を無料で使える）
+async function inviteView(root, token, me, onDone) {
+  const head = h('header', { class: 'site-head' }, h('div', { class: 'wrap' }, h('h1', null, '大会運営')));
+  const box = h('div', { class: 'wrap stack', style: { marginTop: '24px', maxWidth: '440px' } });
+  mount(root, head, box);
+  try { await api('POST', '/api/auth/invite/check', { token }); } catch (ex) {
+    return mount(box, h('p', { class: 'notice error' }, ex.message), h('a', { class: 'btn btn-block', href: '/admin' }, 'ログイン画面へ'));
+  }
+  const err = h('p', { class: 'notice error', hidden: true });
+  const accept = async (payload) => {
+    try { await api('POST', '/api/auth/invite/accept', { token, ...payload }); toast('招待プランでご利用いただけるようになりました'); onDone(); }
+    catch (ex) { err.hidden = false; err.textContent = ex.message; }
+  };
+  const intro = [h('h2', { style: { margin: 0 } }, 'INFINEX 大会運営へのご招待'),
+    h('p', { style: { margin: 0 } }, '有料プランと同じ内容（大会20件・チーム数は通常の上限まで）を、無料でお使いいただけます。'),
+    h('p', { class: 'muted small', style: { margin: 0 } }, 'この招待リンクは1回だけ使えます（発行から24時間）。')];
+  if (me && me.admin) {
+    const u = me.user;
+    if (u.role !== 'region') return mount(box, ...intro, h('p', { class: 'notice' }, '招待リンクは団体のアカウントで使います。いったんログアウトしてから、もう一度このリンクを開いてください。'));
+    return mount(box, ...intro, h('p', { style: { margin: 0 } }, h('b', null, u.name), ` （${u.login_id}）で招待を使います。`), err,
+      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => accept({}) }, 'このアカウントで招待を使う'));
+  }
+  const f = { name: '', email: '', agree: false };
+  mount(box, ...intro,
+    h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); if (!f.agree) { err.hidden = false; err.textContent = '利用規約とプライバシーポリシーへの同意にチェックを入れてください'; return; } accept({ name: f.name, email: f.email, agree: true }); } },
+      h('label', { class: 'field' }, h('span', null, '団体名（チーム名・クラブ名）'), h('input', { type: 'text', autocomplete: 'organization', placeholder: '例: さくらFC', oninput: (e) => { f.name = e.target.value.trim(); } })),
+      h('label', { class: 'field' }, h('span', null, 'メールアドレス'), h('input', { type: 'email', autocomplete: 'email', autocapitalize: 'none', placeholder: 'example@mail.com', oninput: (e) => { f.email = e.target.value.trim(); } })),
+      h('label', { class: 'check agree-check' }, h('input', { type: 'checkbox', onchange: (e) => { f.agree = e.target.checked; } }),
+        h('span', null, h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, '利用規約'), 'と', h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'プライバシーポリシー'), 'に同意します')),
+      err,
+      h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, '登録して始める'),
+      h('p', { class: 'muted small', style: { margin: 0 } }, 'パスワードは不要です。次からは、このメールアドレスに届くリンクでログインします。すでに登録済みの方は、先にログインしてからこのリンクを開いてください。')));
+}
+
+// 販売用：システム管理者の登録状況（無料・有料・招待の団体数など）
+const PRICE_PLAN_LABEL = { free: '無料', paid: '有料', invited: '招待', ended: '契約終了' };
+async function opsSummary(navigate, compact) {
+  let d;
+  try { d = await api('GET', '/api/admin/ops/summary'); } catch (e) { return h('p', { class: 'notice error' }, e.message); }
+  const tile = (label, v, sub, cls = '') => h('div', { class: `ops-tile ${cls}` }, h('span', null, label), h('strong', null, v), sub ? h('small', null, sub) : null);
+  const fmt = (iso) => (iso ? formatDate(String(iso).slice(0, 10)) : '—');
+  return h('section', { class: 'ops' },
+    h('div', { class: 'ops-tiles' },
+      tile('登録団体', `${d.count.total}`, `今月の新規 ${d.newThisMonth}`),
+      tile('無料', `${d.count.free}`, null, 'free'),
+      tile('有料', `${d.count.paid}`, `月額 ${d.monthly.toLocaleString('ja-JP')}円`, 'paid'),
+      tile('招待', `${d.count.invited}`, null, 'invited'),
+      tile('契約終了', `${d.count.ended}`, d.count.stopped ? `停止中 ${d.count.stopped}` : null, 'ended'),
+      tile('大会', `${d.tournaments.total}`, `公開・開催中 ${d.tournaments.active}`)),
+    compact ? h('div', { class: 'row', style: { marginTop: '10px', gap: '8px' } },
+      h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => navigate('/admin/accounts') }, '団体・契約と招待リンク'),
+      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => navigate('/admin/masters') }, 'チームマスタ（全団体）'))
+      : h('div', null,
+        h('h3', { class: 'group-title' }, '最近登録した団体'),
+        d.recent.length ? h('div', { class: 'ops-recent' }, d.recent.map((u) => h('div', { class: `ops-row${u.active ? '' : ' off'}` },
+          h('span', { class: `ops-plan p-${u.plan}` }, PRICE_PLAN_LABEL[u.plan] || u.plan),
+          h('b', null, u.name), h('span', { class: 'muted small' }, u.login_id),
+          h('span', { class: 'muted small' }, `登録 ${fmt(u.created_at)}・最終ログイン ${fmt(u.last_login_at)}・大会 ${u.tournaments}件${u.cancel_at ? `・${fmt(u.cancel_at)}で終了予定` : ''}`)))) : h('p', { class: 'muted' }, 'まだ登録はありません。')));
+}
+
+// 販売用：招待リンク（24時間・1人だけ。登録した団体は有料プランと同じ内容を無料で使える）
+async function invitesPanel() {
+  const box = h('section', { class: 'panel' });
+  const draw = async () => {
+    let d;
+    try { d = await api('GET', '/api/admin/invites'); } catch (e) { return mount(box, h('p', { class: 'notice error' }, e.message)); }
+    const fmt = (iso) => (iso ? new Date(iso).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+    const state = (x) => (x.revoked ? ['取消し', ''] : x.used_at ? ['使用済み', 'done'] : x.expires_at < d.now ? ['期限切れ', ''] : ['未使用', 'alert']);
+    const note = h('input', { type: 'text', placeholder: 'メモ（例：〇〇FC 山田さん）', maxlength: 100 });
+    mount(box,
+      h('div', { class: 'row' }, h('h2', { style: { margin: 0 } }, '招待リンク'), h('span', { class: 'spacer' })),
+      h('p', { class: 'muted small' }, '1つのリンクは1人だけ、発行から24時間使えます。登録した団体は「招待プラン」になり、有料プランと同じ内容を無料で使えます（期限なし。プランはこの画面で変更できます）。'),
+      h('div', { class: 'row', style: { gap: '8px' } }, note,
+        h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: async () => {
+          const r = await run(() => api('POST', '/api/admin/invites', { note: note.value }));
+          if (!r) return;
+          const text = `INFINEX 大会運営へのご招待です。\n有料プランと同じ内容を無料でお使いいただけます。\n\n次のリンクから登録してください（24時間・1回限り）。\n${r.link}`;
+          modal({ title: '招待リンクを発行しました', content: h('div', { class: 'stack' }, h('pre', { class: 'issued' }, text), h('p', { class: 'muted small', style: { margin: 0 } }, 'このリンクは今だけ表示されます。閉じる前にコピーして送ってください。')),
+            actions: [{ label: '閉じる', kind: 'btn-ghost' }, { label: '案内文をコピー', kind: 'btn-primary', onClick: async () => { await copyText(text); toast('コピーしました'); return true; } }] });
+          draw();
+        } }, '＋ 招待リンクを発行')),
+      d.invites.length ? h('div', { class: 'ops-recent', style: { marginTop: '12px' } }, d.invites.map((x) => {
+        const [lab, cls] = state(x);
+        return h('div', { class: 'ops-row' },
+          h('span', { class: `tag ${cls}` }, lab), h('b', null, x.note || '（メモなし）'),
+          h('span', { class: 'muted small' }, `発行 ${fmt(x.created_at)}${x.used_at ? `・${x.user_name || x.used_email} が使用（${fmt(x.used_at)}）` : ''}`),
+          !x.used_at && !x.revoked && x.expires_at >= d.now ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => { if (await run(() => api('DELETE', `/api/admin/invites/${x.id}`), '取り消しました')) draw(); } }, '取消し') : null);
+      })) : h('p', { class: 'muted' }, 'まだ発行していません。'));
+  };
+  draw();
+  return box;
+}
 
 // 販売用：メールのリンクを開いた画面。ボタンを押してログイン（メールソフトの先読みでリンクが使われないように）
 function magicView(root, token, onDone) {
@@ -975,7 +1069,7 @@ async function accountsView(root, navigate) {
         // 販売用：料金プラン（支払いの仕組みができるまでは、ここで手動で切り替える）
         r.sales && u.role === 'region' ? h('select', { class: 'plan-sel', 'aria-label': '料金プラン', onchange: async (e) => {
           if (await run(() => api('PATCH', `/api/admin/users/${u.id}`, { plan: e.target.value }), 'プランを変更しました')) accountsView(root, navigate);
-        } }, [['free', '無料プラン'], ['paid', '有料プラン'], ['ended', '契約終了（閲覧のみ）']].map(([v, l]) => h('option', { value: v, selected: (u.plan || 'free') === v }, l))) : null,
+        } }, [['free', '無料プラン'], ['paid', '有料プラン'], ['invited', '招待プラン'], ['ended', '契約終了（閲覧のみ）']].map(([v, l]) => h('option', { value: v, selected: (u.plan || 'free') === v }, l))) : null,
         h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editUser(u) }, '編集'),
         u.login_id.includes('@') && r.sales ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetPassword(u) }, 'パスワード再設定'),
         h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
@@ -1049,6 +1143,17 @@ async function accountsView(root, navigate) {
     });
   };
 
+  if (r.sales) {
+    // 販売用：団体はみずから登録する。ここでは登録状況・招待リンク・団体ごとのプランを見る
+    const orgs = r.users.filter((u) => u.role === 'region');
+    return mount(root,
+      adminHeader('団体・契約', navigate, true),
+      h('main', { class: 'wrap wide', style: { marginTop: '16px' } },
+        await opsSummary(navigate, false),
+        await invitesPanel(),
+        h('h2', { class: 'group-title', style: { margin: '24px 0 8px' } }, `団体（${orgs.length}）`),
+        orgs.length ? h('div', { class: 'acc-list' }, orgs.map((u) => card(u, false))) : h('p', { class: 'muted' }, 'まだ登録はありません。')));
+  }
   mount(root,
     adminHeader('アカウント管理', navigate, true),
     h('main', { class: 'wrap wide' },
@@ -1073,6 +1178,8 @@ async function accountsView(root, navigate) {
 let listFilter = 'all';
 async function listView(root, navigate) {
   const all = (await api('GET', '/api/admin/tournaments')).tournaments;
+  const salesSuper = SALES && isSuperUser();
+  const opsBox = salesSuper ? await opsSummary(navigate, true) : null;
   const ownerKey = (t) => t.owner_id || 'root';
   const ownerLabel = (t) => (t.owner_id ? t.owner_region || t.owner_name || '地域管理者' : SUPER());
   const owners = [...new Map(all.map((t) => [ownerKey(t), ownerLabel(t)])).entries()];
@@ -1145,7 +1252,7 @@ async function listView(root, navigate) {
           h('li', null, h('b', null, '今の大会を削除して新しく作る'), '：大会の画面の「設定」から削除できます。')) : null,
         PLAN.key === 'free' && PLAN.billing ? h('p', { class: 'small', style: { margin: 0 } }, '有料プラン（月額1,000円）にすると、大会を20個まで作れて、チーム数の上限も増えます。') : null),
       actions: [{ label: '閉じる', kind: 'btn-ghost' },
-        PLAN.key !== 'paid' && PLAN.billing ? { label: ended ? '有料プランを再開' : '有料プランにする', kind: one && !ended ? 'btn' : 'btn-primary', onClick: () => { goCheckout(); } } : null,
+        !['paid', 'invited'].includes(PLAN.key) && PLAN.billing ? { label: ended ? '有料プランを再開' : '有料プランにする', kind: one && !ended ? 'btn' : 'btn-primary', onClick: () => { goCheckout(); } } : null,
         !ended && PLAN.key === 'free' && one ? { label: '今の大会をコピーして作る', kind: 'btn-primary', onClick: () => { setTimeout(() => openCopyDialog(one, navigate), 0); } } : null].filter(Boolean),
     });
   };
@@ -1186,8 +1293,8 @@ async function listView(root, navigate) {
       icon('chevron', 't-go')),
     h('div', { class: 'cat-grid' },
       t.categories.map((c) => catCard(t, c)),
-      t.shared || isViewer() || (oneCategory() && t.categories.length) ? null : h('button', { class: 'cat-card cat-add', type: 'button', onclick: () => navigate(`/admin/t/${t.id}?add=1`) }, '＋ カテゴリを追加')),
-    isViewer() ? null : h('div', { class: 't-actions' },
+      t.shared || isViewer() || (SALES && isSuperUser()) || (oneCategory() && t.categories.length) ? null : h('button', { class: 'cat-card cat-add', type: 'button', onclick: () => navigate(`/admin/t/${t.id}?add=1`) }, '＋ カテゴリを追加')),
+    isViewer() || (SALES && isSuperUser()) ? null : h('div', { class: 't-actions' },
       h('button', { class: 'link-btn', type: 'button', onclick: () => openCopyDialog(t, navigate) }, icon('list'), 'この大会をコピー')));
 
   // 地域管理者：全体管理者から共有された大会は、自分の大会とは分けて表示する
@@ -1200,10 +1307,12 @@ async function listView(root, navigate) {
   mount(root,
     adminHeader('大会運営', navigate, false),
     h('main', { class: 'wrap wide', style: { marginTop: '20px' } },
-      h('div', { class: 'row' }, h('h2', { style: { fontSize: '1.3rem' } }, isSuperUser() || isViewer() ? '大会一覧（すべての地域）' : '大会一覧'), h('span', { class: 'spacer' }),
+      // 販売用のシステム管理者：大会は作らない。登録状況を上に出す
+      salesSuper ? opsBox : null,
+      h('div', { class: 'row' }, h('h2', { style: { fontSize: '1.3rem' } }, salesSuper ? '大会一覧（すべての団体）' : isSuperUser() || isViewer() ? '大会一覧（すべての地域）' : '大会一覧'), h('span', { class: 'spacer' }),
         isSuperUser() ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => downloadBackup('/api/admin/backup', `INFINEX_全データ_backup_${stampNow()}.json`) }, '全データのバックアップ') : null,
-        isViewer() ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openRestore(navigate) }, 'バックアップから復元'),
-        isViewer() ? h('span', { class: 'tag' }, '👁 閲覧専用') : h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '＋ 大会を作成')),
+        isViewer() || salesSuper ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openRestore(navigate) }, 'バックアップから復元'),
+        isViewer() ? h('span', { class: 'tag' }, '👁 閲覧専用') : salesSuper ? null : h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '＋ 大会を作成')),
       PLAN ? h('div', { class: `plan-bar p-${PLAN.key}` },
         h('strong', null, PLAN.label),
         PLAN.key === 'ended' ? h('span', null, '大会の閲覧だけできます')
@@ -1211,14 +1320,14 @@ async function listView(root, navigate) {
         PLAN.key === 'paid' && PLAN.cancelAt ? h('span', { class: 'plan-note' }, `${ymd(PLAN.cancelAt)}で終了予定`) : null,
         PLAN.key === 'paid' && PLAN.status === 'past_due' ? h('span', { class: 'plan-note' }, 'お支払いが確認できていません。カード情報をご確認ください') : null,
         h('span', { class: 'spacer' }),
-        PLAN.key !== 'paid' && PLAN.billing ? h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: goCheckout }, PLAN.key === 'ended' ? '有料プランを再開（月額1,000円）' : '有料プランにする（月額1,000円）') : null,
+        !['paid', 'invited'].includes(PLAN.key) && PLAN.billing ? h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: goCheckout }, PLAN.key === 'ended' ? '有料プランを再開（月額1,000円）' : '有料プランにする（月額1,000円）') : null,
         PLAN.portal ? h('button', { class: 'btn btn-sm', type: 'button', onclick: goPortal }, '契約・お支払い') : null) : null,
       (isSuperUser() || isViewer()) && owners.length > 1 ? h('div', { class: 'chips', style: { marginTop: '8px' } },
         [['all', `すべて（${all.length}）`], ...owners.map(([k, l]) => [k, `${l}（${all.filter((t) => ownerKey(t) === k).length}）`])].map(([k, l]) =>
           h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(listFilter === k), onclick: () => { listFilter = k; listView(root, navigate); } }, l))) : null,
       own.length ? null : h('div', { class: 'panel empty', style: { marginTop: '16px' } },
         h('p', { style: { marginTop: 0 } }, '大会はまだありません。'),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '最初の大会を作成')),
+        salesSuper ? null : h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '最初の大会を作成')),
       live.length ? h('div', { class: 't-grid' }, live.map(tCard)) : null,
       done.length ? h('section', null, h('h3', { class: 'group-title' }, '終了した大会'), h('div', { class: 't-grid' }, done.map(tCard))) : null,
       sharedList.length ? h('section', null, h('h3', { class: 'group-title' }, '全体管理者から共有された大会'),
