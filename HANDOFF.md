@@ -316,3 +316,9 @@
 - /rep?liff.state=… は web-report の liffLanding（liff.init が /rep/<番号> へ移動）。報告ページは LINE の中なら liff.getProfile で名前・アイコンを表示し、送信時に IDトークンを送る。サーバーは https://api.line.me/oauth2/v2.1/verify（client_id＝チャネルID）で確かめ、名前「〇〇（LINE）」とアイコンを保存（report_links.line_name/line_picture/line_sub、matches.reported_pic。追加のみ）。確かめられなければ手入力の名前。
 - CSP：/rep だけ static.line-scdn.net などを許可。アイコン表示のため img-src に profile.line-scdn.net を追加。
 - オープンチャットはLIFF非対応（名前が取れないことがある）。
+
+## 参加チームのロゴ（SNS画像）の背景と形（2026-12-08）
+- 写真が無いときの背景を描き直し：bgDesign（ネイビー×光／ブラック×ゴールド／レッド／ピッチ（芝））。斜めの光の帯・大きなピッチのライン・網点・細かい粒・周辺を暗く。以前のグラウンド・スタジアムも「以前の背景」で選べる。既定は navy。
+- 形（SIZES）に reel（1080×1920）を追加。ラベルは「投稿（縦 4:5）／投稿（正方形 1:1）／ストーリー／リール」（SNS_SIZE_OPTS）。
+- safeArea(size)：ストーリーは上下230px、リールは上250・下400pxを空ける。順位表・トーナメント表・最終結果も reel では下を400px空ける（lift）。
+- drawLogoPoster は u=W/1080 で拡大縮小し、全サイズ対応。保存データは変えていない（o.size / o.bg は画面の中だけ）。

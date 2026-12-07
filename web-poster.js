@@ -6,11 +6,13 @@ import { teamMap, codeMap, sideInfo, courtName, dayOf, dayLabel, dayDate, isRank
 import { runPrint } from './web-print.js';
 
 const SIZES = {
-  sns: { label: 'SNS用（縦 4:5）', w: 1080, h: 1350 },
-  square: { label: '正方形（1:1）', w: 1080, h: 1080 },
+  sns: { label: '投稿（縦 4:5）', w: 1080, h: 1350 },
+  square: { label: '投稿（正方形 1:1）', w: 1080, h: 1080 },
   a4: { label: 'A4縦（印刷用）', w: 1654, h: 2339 },
   story: { label: 'ストーリー（9:16）', w: 1080, h: 1920 },
+  reel: { label: 'リール（9:16）', w: 1080, h: 1920 },
 };
+const SNS_SIZE_OPTS = [['sns', '投稿（縦 4:5）'], ['square', '投稿（正方形 1:1）'], ['story', 'ストーリー（9:16）'], ['reel', 'リール（9:16）']];
 const ACCENTS = { lime: ['ライム', '#c8ff3d'], red: ['赤', '#ff3b45'], gold: ['金', '#f5c542'], white: ['白', '#ffffff'] };
 const FONT = "'Noto Sans CJK JP', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif";
 
@@ -150,10 +152,10 @@ export async function drawPoster(canvas, t, cat, o) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const accent = (ACCENTS[o.accent] || ACCENTS.lime)[1];
-  const u = W / 1080; const pad = 64 * u; const story = o.size === 'story';
+  const u = W / 1080; const pad = 64 * u; const story = o.size === 'story' || o.size === 'reel'; const reel = o.size === 'reel';
   bgModern(ctx, W, H, accent);
   let top = await headModern(ctx, W, u, t, o, accent, story ? 270 * u : 104 * u);
-  const lift = story ? 210 * u : 0; // ストーリーは下部が操作の表示に隠れるので、少し上げる
+  const lift = reel ? 400 * u : story ? 210 * u : 0; // ストーリーは下部が操作の表示に隠れるので、少し上げる
   const bottom = H - lift - 104 * u;
   const rows = rowsOf(cat, o.kind); const n = rows.length;
   const logos = await Promise.all(rows.map((r) => (o.showTeamLogo ? loadImg(r.team.logo) : null)));
@@ -592,12 +594,12 @@ export async function drawStandingsImage(canvas, t, cat, o = {}) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const accent = (ACCENTS[o.accent] || ACCENTS.lime)[1];
-  const u = W / 1080; const pad = 56 * u; const story = o.size === 'story';
+  const u = W / 1080; const pad = 56 * u; const story = o.size === 'story' || o.size === 'reel'; const reel = o.size === 'reel';
   bgModern(ctx, W, H, accent);
   const tm = teamMap(cat);
   const groups = Object.entries(cat.standings || {}).sort(([a], [b]) => a.localeCompare(b));
   const top = await headModern(ctx, W, u, t, { ...o, title: o.title || t.name, subtitle: o.subtitle || `${cat.name} 順位表` }, accent, story ? 270 * u : 104 * u) - 8 * u;
-  const lift = story ? 210 * u : 0;
+  const lift = reel ? 400 * u : story ? 210 * u : 0;
   const bottom = H - lift - 100 * u;
   // 列の数：行の高さとチーム名の幅のつり合いが一番良いものを選ぶ（組ごとに角丸のカード）
   const HEAD = 1.35, GAP = 0.45;
@@ -697,7 +699,7 @@ export function openStandingsPoster(t, categories, catId) {
   const txt = (label, key) => h('label', { class: 'field' }, h('span', null, label), h('input', { type: 'text', value: o[key], oninput: (e) => { o[key] = e.target.value; redraw(); } }));
   const draw = () => mount(body, h('div', { class: 'poster-preview' }, canvas), h('div', { class: 'poster-form' },
     cats.length > 1 ? sel('カテゴリ', 'catId', cats.map((c) => [c.id, c.name]), defaults) : null,
-    sel('形', 'size', [['sns', 'SNS用（縦 4:5）'], ['square', '正方形（1:1）'], ['story', 'ストーリー（9:16）']]),
+    sel('形', 'size', SNS_SIZE_OPTS),
     sel('アクセントの色', 'accent', Object.entries(ACCENTS).map(([k, v]) => [k, v[0]])),
     txt('タイトル', 'title'), txt('サブタイトル', 'subtitle'), txt('下部の文字', 'footer'),
     h('p', { class: 'muted small', style: { margin: 0 } }, 'すべての組が1枚に収まるよう、列の数と文字の大きさを自動で調整します。')));
@@ -844,6 +846,101 @@ function bgStadium(ctx, W, H) {
   goldStrokes(ctx, W, H, 7, 0.9);
 }
 
+// ----------------------------------------------------------------------
+// デザイン背景（写真が無いとき）：色の地に、斜めの光・大きなピッチのライン・網点・細かい粒
+// ----------------------------------------------------------------------
+const BG_THEMES = {
+  navy: { label: 'ネイビー × 光', top: '#030b1f', mid: '#0a2152', bot: '#020611', glow: '#3aa0ff', accent: '#7fd0ff', beam: '160,210,255' },
+  black: { label: 'ブラック × ゴールド', top: '#050505', mid: '#17140d', bot: '#000000', glow: '#c9982e', accent: '#f0c75e', beam: '255,220,150' },
+  red: { label: 'レッド', top: '#1a0204', mid: '#6b0a12', bot: '#0d0102', glow: '#ff3b45', accent: '#ff8a8f', beam: '255,170,170' },
+  green: { label: 'ピッチ（芝）', top: '#04170b', mid: '#0d4a23', bot: '#020a05', glow: '#3dd97a', accent: '#c8ff3d', beam: '200,255,200', pitch: true },
+  classic: { label: '以前の背景（グラウンド・スタジアム）', classic: true },
+};
+// ストーリー・リールは、上下（リールは右も）が名前やボタンの表示に隠れるので、その分だけ内側に収める
+function safeArea(size, u) {
+  if (size === 'reel') return { top: 250 * u, bottom: 400 * u, side: 0 };
+  if (size === 'story') return { top: 230 * u, bottom: 230 * u, side: 0 };
+  return { top: 0, bottom: 0, side: 0 };
+}
+
+let grainCache = null;
+function grainPattern(ctx) {
+  if (!grainCache) {
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const g = c.getContext('2d'); const d = g.createImageData(160, 160); const r = seeded(97);
+    for (let i = 0; i < d.data.length; i += 4) { const v = r() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 26; }
+    g.putImageData(d, 0, 0); grainCache = c;
+  }
+  return ctx.createPattern(grainCache, 'repeat');
+}
+
+function bgDesign(ctx, W, H, key) {
+  const th = BG_THEMES[key] || BG_THEMES.navy;
+  const u = W / 1080;
+  // 地の色：上から下へ
+  const g = ctx.createLinearGradient(0, 0, W * 0.3, H);
+  g.addColorStop(0, th.top); g.addColorStop(0.5, th.mid); g.addColorStop(1, th.bot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // 芝のしま（上から見たピッチ）
+  if (th.pitch) {
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-0.2);
+    const sw = 120 * u, L = Math.hypot(W, H);
+    for (let x = -L, k = 0; x < L; x += sw, k++) if (k % 2) { ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fillRect(x, -L, sw, L * 2); }
+    ctx.restore();
+  }
+  // 大きな光のにじみ（右上）と、反対側の弱いにじみ（左下）
+  const glow = (x, y, r, a) => { const rg = ctx.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, hexA(th.glow, a)); rg.addColorStop(0.45, hexA(th.glow, a * 0.3)); rg.addColorStop(1, hexA(th.glow, 0)); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); };
+  glow(W * 0.88, H * 0.08, W * 0.95, 0.42);
+  glow(W * 0.05, H * 0.95, W * 0.75, 0.22);
+  // 斜めの光の帯（上から差し込む）
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const beams = [[0.62, 0.16, 0.10], [0.80, 0.06, 0.07], [0.43, 0.10, 0.05], [0.97, 0.12, 0.06]];
+  for (const [bx, bw, a] of beams) {
+    const x0 = W * bx, top = -H * 0.05, len = H * 1.1, wTop = W * 0.015, wBot = W * bw;
+    const lg = ctx.createLinearGradient(x0, top, x0 - len * 0.45, top + len);
+    lg.addColorStop(0, `rgba(${th.beam},${a})`); lg.addColorStop(0.55, `rgba(${th.beam},${a * 0.35})`); lg.addColorStop(1, `rgba(${th.beam},0)`);
+    ctx.fillStyle = lg; ctx.beginPath();
+    ctx.moveTo(x0 - wTop, top); ctx.lineTo(x0 + wTop, top);
+    ctx.lineTo(x0 - len * 0.45 + wBot, top + len); ctx.lineTo(x0 - len * 0.45 - wBot, top + len); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // 大きなピッチのライン（センターサークル・ハーフウェイライン・ペナルティエリア）を斜めに薄く
+  ctx.save(); ctx.translate(W * 0.5, H * 0.56); ctx.rotate(-0.2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.075)'; ctx.lineWidth = 4 * u;
+  const R = W * 0.36;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 9 * u, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-W * 1.2, 0); ctx.lineTo(W * 1.2, 0); ctx.stroke();
+  const by = H * 0.62; // 下のペナルティエリア
+  ctx.strokeRect(-W * 0.45, by, W * 0.9, H * 0.5); ctx.strokeRect(-W * 0.2, by + H * 0.2, W * 0.4, H * 0.3);
+  ctx.beginPath(); ctx.arc(0, by, W * 0.16, 0, Math.PI, true); ctx.stroke();
+  ctx.strokeRect(-W * 0.45, -by - H * 0.5, W * 0.9, H * 0.5);
+  ctx.beginPath(); ctx.arc(0, -by, W * 0.16, 0, Math.PI); ctx.stroke();
+  ctx.restore();
+  // 網点（左上と右下に、角から離れるほど小さく）
+  const dots = (cx, cy, rad, step) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    for (let y = cy - rad; y < cy + rad; y += step) for (let x = cx - rad; x < cx + rad; x += step) {
+      const d = Math.hypot(x - cx, y - cy) / rad; if (d >= 1) continue;
+      const s = step * 0.34 * (1 - d); if (s < 0.4) continue;
+      ctx.beginPath(); ctx.arc(x, y, s, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  dots(0, H * 0.2, W * 0.32, 18 * u); dots(W, H * 0.86, W * 0.34, 18 * u);
+  // 斜めの細いアクセントのすじ
+  ctx.save(); ctx.strokeStyle = hexA(th.accent, 0.55); ctx.lineWidth = 3 * u;
+  for (const [x, y, l] of [[-0.02, 0.36, 0.22], [0.02, 0.40, 0.12], [0.86, 0.66, 0.2], [0.9, 0.70, 0.12]]) {
+    ctx.beginPath(); ctx.moveTo(W * x, H * y); ctx.lineTo(W * (x + l), H * y - W * l * 0.45); ctx.stroke();
+  }
+  ctx.restore();
+  // 細かい粒（印刷物のような質感）と、まわりを少し暗く
+  ctx.fillStyle = grainPattern(ctx); ctx.fillRect(0, 0, W, H);
+  const v = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.hypot(W, H) * 0.62);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  return th;
+}
+
 // 写真の背景：画面いっぱいに広げ、文字が読めるように暗くする
 function bgPhoto(ctx, W, H, img, dark) {
   const k = Math.max(W / img.width, H / img.height);
@@ -882,15 +979,15 @@ function logoGrid(n, aw, ah, nameH) {
 }
 
 // 協賛：白いカードに1社ずつ
-async function sponsorCards(ctx, W, y, h, sponsors) {
+async function sponsorCards(ctx, W, y, h, sponsors, u = 1) {
   const ims = (await Promise.all(sponsors.slice(0, 6).map((sp) => loadImg(sp.img)))).filter(Boolean);
   if (!ims.length) return false;
-  const pad = 34, gap = 22, n = ims.length;
-  const cw = Math.min(250, (W - pad * 2 - gap * (n - 1)) / n);
+  const pad = 34 * u, gap = 22 * u, n = ims.length;
+  const cw = Math.min(250 * u, (W - pad * 2 - gap * (n - 1)) / n);
   let x = (W - (cw * n + gap * (n - 1))) / 2;
   for (const im of ims) {
-    ctx.fillStyle = '#ffffff'; rr(ctx, x, y, cw, h, 6); ctx.fill();
-    const k = Math.min((cw - 20) / im.width, (h - 16) / im.height);
+    ctx.fillStyle = '#ffffff'; rr(ctx, x, y, cw, h, 6 * u); ctx.fill();
+    const k = Math.min((cw - 20 * u) / im.width, (h - 16 * u) / im.height);
     ctx.drawImage(im, x + (cw - im.width * k) / 2, y + (h - im.height * k) / 2, im.width * k, im.height * k);
     x += cw + gap;
   }
@@ -906,51 +1003,65 @@ function periodDots(t) {
 const GROUP_STYLES = { en: (g) => `Group ${g}`, ja: (g) => `${g}組`, jg: (g) => `グループ${g}` };
 
 export async function drawLogoPoster(canvas, t, cat, o, group = null) {
-  const W = 1080, H = 1350;
+  const { w: W, h: H } = SIZES[o.size] || SIZES.sns;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
+  const u = W / 1080; const square = H <= W; const tall = H / W > 1.5;
+  const safe = safeArea(o.size, u);
   const isGroup = o.kind === 'group';
   const bgUrl = isGroup ? o.bgGroup : o.bgAll;
   const photo = bgUrl ? await loadImg(bgUrl) : null;
+  let accent = '#ffffff';
   if (photo) bgPhoto(ctx, W, H, photo, isGroup ? 0.42 : 0.12);
-  else if (isGroup) bgStadium(ctx, W, H); else bgGround(ctx, W, H);
+  else if ((o.bg || 'navy') === 'classic') { if (isGroup) bgStadium(ctx, W, H); else bgGround(ctx, W, H); }
+  else accent = bgDesign(ctx, W, H, o.bg || 'navy').accent;
   const teams = (isGroup ? cat.teams.filter((x) => (x.group_label || '') === group) : [...cat.teams].sort((a, b) => (a.group_label || '').localeCompare(b.group_label || '') || 0));
   const sponsors = o.showSponsors ? (t.sponsors || []).filter((sp) => sp.img) : [];
-  const footH = sponsors.length ? 150 : 70;
+  const footH = (sponsors.length ? 150 : 70) * u;
   const logo = o.showLogo && t.logo ? await loadImg(t.logo) : null;
+  const k0 = square ? 0.8 : 1; // 正方形は上部を少し小さく
   ctx.textBaseline = 'alphabetic';
   let top;
   if (!isGroup) {
     // 全チーム：大会のロゴを上の中央に、その下に大きく題名と日付
-    let y = 60;
-    if (logo) { const s = 190; const k = Math.min(s * 1.5 / logo.width, s / logo.height); ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 18; ctx.drawImage(logo, (W - logo.width * k) / 2, y, logo.width * k, logo.height * k); ctx.restore(); y += s + 26; }
-    else y += 40;
-    const ts = fitFont(ctx, o.title, W - 120, logo ? 74 : 86, 900, 30);
-    ctx.font = `900 ${ts}px ${FONT}`; ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 16;
-    fillCenter(ctx, o.title, W / 2, y + ts * 0.86); y += ts * 0.86 + 18;
-    if (o.sub) { const ss = fitFont(ctx, o.sub, W - 160, 38, 700, 18); ctx.font = `700 ${ss}px ${FONT}`; fillCenter(ctx, o.sub, W / 2, y + ss); y += ss + 16; }
+    let y = safe.top + (tall ? 40 : 60 * k0) * u;
+    if (logo) { const s = 190 * u * k0; const k = Math.min(s * 1.5 / logo.width, s / logo.height); ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 18 * u; ctx.drawImage(logo, (W - logo.width * k) / 2, y, logo.width * k, logo.height * k); ctx.restore(); y += s + 26 * u; }
+    else y += 40 * u;
+    const ts = fitFont(ctx, o.title, W - 120 * u, (logo ? 74 : 86) * u * k0, 900, 30 * u);
+    ctx.font = `900 ${ts}px ${FONT}`; ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 16 * u;
+    fillCenter(ctx, o.title, W / 2, y + ts * 0.86); y += ts * 0.86 + 18 * u;
+    if (o.sub) { const ss = fitFont(ctx, o.sub, W - 160 * u, 38 * u * k0, 700, 18 * u); ctx.font = `700 ${ss}px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.9)'; fillCenter(ctx, o.sub, W / 2, y + ss); y += ss + 16 * u; }
     ctx.shadowBlur = 0;
-    top = y + 34;
+    // 「PARTICIPATING TEAMS」の小見出し（両側に線）
+    y += 18 * u;
+    const lab = 'PARTICIPATING TEAMS'; ctx.font = `800 ${22 * u}px ${FONT}`;
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = `${6 * u}px`;
+    const lw = ctx.measureText(lab).width; ctx.fillStyle = accent; fillCenter(ctx, lab, W / 2, y + 16 * u);
+    if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+    ctx.fillRect(W / 2 - lw / 2 - 100 * u, y + 8 * u, 76 * u, 3 * u); ctx.fillRect(W / 2 + lw / 2 + 24 * u, y + 8 * u, 76 * u, 3 * u);
+    top = y + 50 * u;
   } else {
     // 組ごと：左に大会のロゴ、右に題名と大きな組の名前
-    const x0 = logo ? 330 : 70;
-    if (logo) { const s = 230; const k = Math.min(s / logo.width, s / logo.height); ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 20; ctx.drawImage(logo, 50 + (s - logo.width * k) / 2, 120, logo.width * k, logo.height * k); ctx.restore(); }
+    const k1 = k0 * u; const y0 = safe.top + (tall ? 0 : 0);
+    const x0 = (logo ? 330 : 70) * k1 + (logo ? 0 : 0);
+    if (logo) { const s = 230 * k1; const k = Math.min(s / logo.width, s / logo.height); ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 20 * u; ctx.drawImage(logo, 50 * u + (s - logo.width * k) / 2, y0 + 120 * k1, logo.width * k, logo.height * k); ctx.restore(); }
     ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff';
-    const ts = fitFont(ctx, o.title, W - x0 - 50, 50, 900, 22); ctx.font = `900 ${ts}px ${FONT}`; ctx.fillText(o.title, x0, 180);
+    const ts = fitFont(ctx, o.title, W - x0 - 50 * u, 50 * k1, 900, 22 * u); ctx.font = `900 ${ts}px ${FONT}`; ctx.fillText(o.title, x0, y0 + 180 * k1);
     const label = (GROUP_STYLES[o.groupStyle] || GROUP_STYLES.en)(group);
-    const gs = fitFont(ctx, label, W - x0 - 50, 160, 900, 60); ctx.font = `900 ${gs}px ${FONT}`;
-    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14; ctx.fillText(label, x0, 200 + gs * 0.92); ctx.shadowBlur = 0;
-    if (o.sub) { ctx.fillStyle = 'rgba(255,255,255,0.82)'; const ss = fitFont(ctx, o.sub, W - x0 - 50, 30, 700, 16); ctx.font = `700 ${ss}px ${FONT}`; ctx.fillText(o.sub, x0, 200 + gs * 0.92 + 30 + ss * 0.6); }
-    top = 470;
+    const gs = fitFont(ctx, label, W - x0 - 50 * u, 160 * k1, 900, 60 * u); ctx.font = `900 ${gs}px ${FONT}`;
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14 * u; ctx.fillStyle = '#ffffff'; ctx.fillText(label, x0, y0 + 200 * k1 + gs * 0.92); ctx.shadowBlur = 0;
+    if (!photo && accent !== '#ffffff') { ctx.fillStyle = accent; ctx.fillRect(x0, y0 + 200 * k1 + gs * 0.92 + gs * 0.22 + 8 * u, 120 * u, 8 * u); }
+    if (o.sub) { ctx.fillStyle = 'rgba(255,255,255,0.82)'; const ss = fitFont(ctx, o.sub, W - x0 - 50 * u, 30 * k1, 700, 16 * u); ctx.font = `700 ${ss}px ${FONT}`; ctx.fillText(o.sub, x0, y0 + 200 * k1 + gs * 0.92 + gs * 0.22 + 40 * u + ss * 0.6); }
+    top = y0 + 470 * k1;
   }
   // ロゴを並べる
-  const bottom = H - footH - (sponsors.length ? 40 : 30);
+  const bottom = H - safe.bottom - footH - (sponsors.length ? 40 : 30) * u;
   const nameH = o.showNames ? 0.24 : 0.1;
   const imgs = await Promise.all(teams.map((x) => loadImg(x.logo)));
   if (!teams.length) {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `700 34px ${FONT}`; fillCenter(ctx, 'チームがいません', W / 2, (top + bottom) / 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `700 ${34 * u}px ${FONT}`; fillCenter(ctx, 'チームがいません', W / 2, (top + bottom) / 2);
   } else {
-    const aw = W - 80, ah = bottom - top;
+    const aw = W - 80 * u, ah = bottom - top;
     const gridN = isGroup && teams.length <= 4 ? Math.max(teams.length, 2) : teams.length;
     const { cols, cell } = logoGrid(gridN, aw, ah, nameH);
     const rows = Math.ceil(teams.length / cols);
@@ -961,17 +1072,22 @@ export async function drawLogoPoster(canvas, t, cat, o, group = null) {
       const row = Math.floor(i / cols), inRow = Math.min(cols, teams.length - row * cols), col = i % cols;
       const cx = W / 2 + (col - (inRow - 1) / 2) * cell;
       const cy = y0 + row * rowH + cell / 2;
+      if (!photo) { // ロゴの後ろにやわらかい光
+        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.62); rg.addColorStop(0, 'rgba(255,255,255,0.16)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = rg; ctx.fillRect(cx - size, cy - size, size * 2, size * 2);
+      }
       logoTile(ctx, imgs[i], team, cx, cy, size);
       if (o.showNames) {
-        ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
-        const name = team.short_name || team.name; const fs = fitFont(ctx, name, cell * 0.96, Math.min(30, cell * 0.15), 800, 10);
+        ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8 * u;
+        const name = team.short_name || team.name; const fs = fitFont(ctx, name, cell * 0.96, Math.min(30 * u, cell * 0.15), 800, 10 * u);
         ctx.font = `800 ${fs}px ${FONT}`; fillCenter(ctx, name, cx, cy + size / 2 + fs * 1.2); ctx.shadowBlur = 0;
       }
     });
   }
   // 下部：協賛（白いカード）か、会場など
-  if (!(sponsors.length && await sponsorCards(ctx, W, H - footH - 4, 82, sponsors)) && o.footer) {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `700 26px ${FONT}`; ctx.textBaseline = 'middle'; fillCenter(ctx, o.footer, W / 2, H - footH / 2);
+  const fy = H - safe.bottom;
+  if (!(sponsors.length && await sponsorCards(ctx, W, fy - footH - 4 * u, 82 * u, sponsors, u)) && o.footer) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `700 ${26 * u}px ${FONT}`; ctx.textBaseline = 'middle'; fillCenter(ctx, o.footer, W / 2, fy - footH / 2);
   }
   return { teams: teams.length };
 }
@@ -983,7 +1099,7 @@ export function openLogoPoster(t, categories, catId, opts = {}) {
   if (!cats.length) { toast('チームがまだ登録されていません', true); return; }
   const bgs = () => ((t.settings || {}).snsBg || {});
   const groupsOf = (cat) => [...new Set(cat.teams.map((x) => x.group_label).filter(Boolean))].sort();
-  const o = { catId: (cats.find((c) => c.id === catId) || cats[0]).id, kind: 'all', group: null, groupStyle: 'en', showLogo: true, showNames: false, showSponsors: true };
+  const o = { catId: (cats.find((c) => c.id === catId) || cats[0]).id, kind: 'all', group: null, groupStyle: 'en', showLogo: true, showNames: false, showSponsors: true, size: 'sns', bg: 'navy' };
   const reset = () => {
     const cat = cats.find((c) => c.id === o.catId);
     o.title = t.name; o.sub = `${cat.name}　${periodDots(t)}`.trim(); o.footer = t.venue || '';
@@ -1030,6 +1146,9 @@ export function openLogoPoster(t, categories, catId, opts = {}) {
       sel('内容', 'kind', [['all', `全チーム（${cat.teams.length}チーム）`], ['group', gs.length ? '組ごと（1組1枚）' : '組ごと（組み分けの後に使えます）', !gs.length]]),
       o.kind === 'group' ? sel('組', 'group', gs.map((g) => [g, `${g}組（${cat.teams.filter((x) => x.group_label === g).length}チーム）`])) : null,
       o.kind === 'group' ? sel('組の表記', 'groupStyle', [['en', `Group ${o.group || 'A'}`], ['ja', `${o.group || 'A'}組`], ['jg', `グループ${o.group || 'A'}`]]) : null,
+      sel('形', 'size', SNS_SIZE_OPTS),
+      o.size === 'reel' ? h('p', { class: 'muted small', style: { margin: 0 } }, 'リールは下に名前や説明文、右にボタンが重なるので、大事な文字は中央に寄せてあります。動画の表紙（カバー）に使えます。') : null,
+      cur ? null : sel('背景のデザイン', 'bg', Object.entries(BG_THEMES).map(([k, v]) => [k, v.label])),
       txt('タイトル', 'title'), txt(o.kind === 'group' ? '組の名前の下の文字' : 'サブタイトル（日付など）', 'sub'),
       chk('チーム名をロゴの下に入れる', 'showNames'), chk('大会のロゴを入れる', 'showLogo'), chk('協賛のロゴを下に入れる', 'showSponsors'),
       !canPhoto ? h('p', { class: 'muted small', style: { margin: 0 } }, cur ? '背景：大会の管理者が登録した写真を使います' : '背景：大会の管理者が写真を登録すると、差し替わります') :
@@ -1037,7 +1156,7 @@ export function openLogoPoster(t, categories, catId, opts = {}) {
         h('div', { class: 'row', style: { gap: '6px' } },
           h('button', { class: 'btn btn-sm', type: 'button', onclick: pickBg }, cur ? '背景の写真を変更' : '背景を写真に差し替える'),
           cur ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => saveBg(null) }, '元の背景に戻す') : null),
-        h('small', { class: 'muted' }, o.kind === 'group' ? '無いときは、夜のスタジアムの背景になります。写真は文字が読めるよう少し暗くします。' : '無いときは、サッカーグラウンドの背景になります。縦長の写真がきれいに収まります。'))));
+        h('small', { class: 'muted' }, cur ? '写真は文字が読めるよう少し暗くします。元に戻すと、上の「背景のデザイン」から選べます。' : '写真が無いときは「背景のデザイン」で選んだ背景になります。写真は文字が読めるよう少し暗くします。'))));
   };
   draw();
   const base = (g) => `${t.name}_${cats.find((c) => c.id === o.catId).name}_${o.kind === 'group' ? `${g}組` : '参加チーム'}`.replace(/[\\/:*?"<>|\s]+/g, '_');
@@ -1100,7 +1219,7 @@ export async function drawBracketImage(canvas, t, cat, o = {}) {
   const { w: W, h: H } = SIZES[o.size] || SIZES.sns;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
-  const u = W / 1080; const story = o.size === 'story';
+  const u = W / 1080; const story = o.size === 'story' || o.size === 'reel'; const reel = o.size === 'reel';
   const accent = (ACCENTS[o.accent] || ACCENTS.gold)[1];
   const [, bg1, bg2] = BRACKET_THEMES[o.theme] || BRACKET_THEMES.navy;
   const sec = bracketSections(cat).find((s) => s.name === o.section) || bracketSections(cat)[0];
@@ -1130,7 +1249,7 @@ export async function drawBracketImage(canvas, t, cat, o = {}) {
   ctx.fillStyle = '#0b1430'; ctx.textBaseline = 'middle'; ctx.fillText(sub, W / 2, y + ph / 2 + ss * 0.04);
   y += ph + 24 * u;
 
-  const lift = story ? 210 * u : 0;
+  const lift = reel ? 400 * u : story ? 210 * u : 0;
   const footH = 74 * u;
   const bottom = H - lift - footH;
   if (!root) return {};
@@ -1352,7 +1471,7 @@ export function openBracketPoster(t, categories, catId) {
     mount(body, h('div', { class: 'poster-preview' }, canvas), h('div', { class: 'poster-form' },
       cats.length > 1 ? sel('カテゴリ', 'catId', cats.map((c) => [c.id, c.name]), defaults) : null,
       bracketSections(cat).length > 1 ? sel('トーナメント', 'section', bracketSections(cat).map((s) => [s.name, s.name || '決勝トーナメント']), defaults) : null,
-      sel('形', 'size', [['sns', 'SNS用（縦 4:5）'], ['square', '正方形（1:1）'], ['story', 'ストーリー（9:16）']]),
+      sel('形', 'size', SNS_SIZE_OPTS),
       sel('並べ方', 'layout', [['auto', '自動（チームが多いときは左右から）'], ['one', '左から右へ'], ['two', '左右から中央の決勝へ']]),
       sel('背景', 'theme', Object.entries(BRACKET_THEMES).map(([k, v]) => [k, v[0]])),
       sel('アクセントの色', 'accent', Object.entries(ACCENTS).map(([k, v]) => [k, v[0]])),
