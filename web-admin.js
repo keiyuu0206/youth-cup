@@ -536,7 +536,7 @@ function adminHeader(title, navigate, back, status) {
     h('h1', { style: { marginLeft: back ? '8px' : 0 } }, title),
     status ? stateBadge(status, true) : null,
     h('span', { class: 'spacer' }),
-    ME ? h('span', { class: `me-chip${OP_MODE ? ' op-mode' : ''}`, title: `ログインID：${ME.login_id}` }, OP_MODE ? '運営者モード' : ME.role === 'super' ? '全体管理者' : isOp() ? '大会運営者' : ME.region || '地域管理者', h('small', null, ME.id === 'root' ? `ID：${ME.login_id}` : ME.name)) : null,
+    ME ? h('span', { class: `me-chip${OP_MODE ? ' op-mode' : ''}`, title: `ログインID：${ME.login_id}` }, OP_MODE ? '運営者モード' : ME.role === 'super' ? SUPER() : isOp() ? '大会運営者' : ME.region || '地域管理者', h('small', null, ME.id === 'root' ? `ID：${ME.login_id}` : ME.name)) : null,
     ...headActions([
       canOpMode() ? (OP_MODE ? { label: '管理者モードに戻る', cls: 'btn btn-sm btn-primary', onClick: () => setOpMode(false) }
         : { label: '運営者モードへ', onClick: () => setOpMode(true) }) : null,
@@ -549,11 +549,13 @@ function adminHeader(title, navigate, back, status) {
       isOp() ? { label: 'スマホ表示', onClick: () => { store.set('op:mobile', true); location.href = '/admin'; } } : null,
       ME && ME.id !== 'root' && !emailUser() ? { label: 'パスワード変更', onClick: changePassword } : null,
       { label: 'ログアウト', onClick: async () => { await api('POST', '/api/admin/logout'); location.href = '/admin'; } },
-    ], ME && emailUser() ? `ログイン中：${ME.name}（${ME.login_id}）` : ME ? `ログイン中：${OP_MODE ? '運営者モード・' : ''}${ME.role === 'super' ? '全体管理者' : ME.role === 'operator' ? '大会運営者' : ME.region || '地域管理者'}（${ME.id === 'root' ? ME.login_id : ME.name}）` : '')));
+    ], ME && emailUser() ? `ログイン中：${ME.name}（${ME.login_id}）` : ME ? `ログイン中：${OP_MODE ? '運営者モード・' : ''}${ME.role === 'super' ? SUPER() : ME.role === 'operator' ? '大会運営者' : ME.region || '地域管理者'}（${ME.id === 'root' ? ME.login_id : ME.name}）` : '')));
 }
 
 // 販売用：メールでログインする団体のアカウント（パスワードは持たない）
 let SALES = false;
+// 呼び方：販売用では「システム管理者」（INFINITYは「全体管理者」のまま）
+const SUPER = () => (SALES ? 'システム管理者' : '全体管理者');
 // 販売用：有料プランの申し込み（Stripe の支払い画面へ）と、契約・お支払いの画面
 async function goCheckout() {
   const r = await run(() => api('POST', '/api/billing/checkout'));
@@ -950,7 +952,7 @@ async function accountsView(root, navigate) {
   const card = (u, isRoot) => h('article', { class: `acc-card${u.active === 0 ? ' off' : ''}` },
     h('div', { class: 'acc-head' },
       h('div', null,
-        h('div', { class: 'acc-region' }, isRoot ? '全体管理者' : u.region || '（地域未設定）', u.role === 'super' && !isRoot ? h('span', { class: 'tag done' }, '全体管理者') : null, u.active === 0 ? h('span', { class: 'tag' }, '停止中') : null),
+        h('div', { class: 'acc-region' }, isRoot ? SUPER() : u.region || (r.sales ? '' : '（地域未設定）'), u.role === 'super' && !isRoot ? h('span', { class: 'tag done' }, SUPER()) : null, u.active === 0 ? h('span', { class: 'tag' }, '停止中') : null),
         h('div', { class: 'acc-name' }, `${u.name}　`, h('span', { class: 'muted small' }, `ID：${isRoot ? (ME.login_id || 'admin') : u.login_id}`))),
       isRoot ? null : h('div', { class: 'row', style: { gap: '4px' } },
         // 販売用：料金プラン（支払いの仕組みができるまでは、ここで手動で切り替える）
@@ -996,7 +998,7 @@ async function accountsView(root, navigate) {
           h('label', { class: 'field' }, h('span', null, '担当者名'), h('input', { type: 'text', value: f.name, placeholder: '例: 山田 太郎', oninput: (e) => { f.name = e.target.value; } }))),
         h('label', { class: 'field' }, h('span', null, '権限'), h('select', { onchange: (e) => { f.role = e.target.value; } },
           h('option', { value: 'region', selected: f.role === 'region' }, '地域管理者（自分の大会だけ）'),
-          h('option', { value: 'super', selected: f.role === 'super' }, '全体管理者（すべての大会とアカウント管理）'),
+          h('option', { value: 'super', selected: f.role === 'super' }, `${SUPER()}（すべての大会とアカウント管理）`),
           h('option', { value: 'viewer', selected: f.role === 'viewer' }, '閲覧専用（すべての大会の設定を確認するだけ・変更はできない）'))),
         u ? null : h('div', null,
           h('label', { class: 'field' }, h('span', null, '初期パスワード（10文字以上）'), pwInput),
@@ -1055,7 +1057,7 @@ let listFilter = 'all';
 async function listView(root, navigate) {
   const all = (await api('GET', '/api/admin/tournaments')).tournaments;
   const ownerKey = (t) => t.owner_id || 'root';
-  const ownerLabel = (t) => (t.owner_id ? t.owner_region || t.owner_name || '地域管理者' : '全体管理者');
+  const ownerLabel = (t) => (t.owner_id ? t.owner_region || t.owner_name || '地域管理者' : SUPER());
   const owners = [...new Map(all.map((t) => [ownerKey(t), ownerLabel(t)])).entries()];
   if (!owners.some(([k]) => k === listFilter)) listFilter = 'all';
   const tournaments = listFilter === 'all' ? all : all.filter((t) => ownerKey(t) === listFilter);
@@ -1070,8 +1072,12 @@ async function listView(root, navigate) {
     const end = h('input', { type: 'date', value: todayStr() });
     date.addEventListener('change', () => { if (!end.value || end.value < date.value) end.value = date.value; });
     const venue = h('input', { type: 'text', placeholder: '例: 市民グラウンド' });
-    const cat = h('input', { type: 'text', placeholder: '例: U10', maxlength: 30 });
-    const catRow = h('label', { class: 'field' }, h('span', null, 'カテゴリ（学年）'), cat);
+    // カテゴリ（学年）はボタンから選ぶ（打ち間違い・表記ゆれを防ぐ）
+    const catBox = h('div', { class: 'cat-pick', role: 'group', 'aria-label': 'カテゴリ（学年）' });
+    const drawCats = () => mount(catBox, CATEGORY_NAMES.map((n) => h('button', { type: 'button', class: 'cat-pick-btn', style: `--age:${ageColor(n)}`,
+      'aria-pressed': String(f.category === n), onclick: () => { f.category = n; drawCats(); } }, n)));
+    drawCats();
+    const catRow = h('div', { class: 'field' }, h('span', null, 'カテゴリ（学年）'), catBox);
     const modeBtn = (k, title, desc) => h('button', { class: 'mode-card', type: 'button', 'aria-pressed': String(f.mode === k), onclick: () => { f.mode = k; draw(); } },
       h('strong', null, title), h('span', null, desc));
     const modeBox = h('div', { class: 'mode-cards', role: 'group', 'aria-label': '大会の作り方' });
@@ -1096,8 +1102,8 @@ async function listView(root, navigate) {
         catRow, note),
       actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: '作成する', kind: 'btn-primary', onClick: async () => {
         const simple = f.mode === 'simple';
-        if (simple && !cat.value.trim()) { toast('カテゴリ（例：U10）を入力してください', true); return true; }
-        const r = await run(() => api('POST', '/api/admin/tournaments', { name: name.value, date: date.value, end_date: end.value, venue: venue.value, mode: f.mode, category: simple ? cat.value.trim() : undefined }));
+        if (simple && !f.category) { toast('カテゴリ（学年）を選んでください', true); return true; }
+        const r = await run(() => api('POST', '/api/admin/tournaments', { name: name.value, date: date.value, end_date: end.value, venue: venue.value, mode: f.mode, category: simple ? f.category : undefined }));
         if (!r) return true;
         if (simple && r.category_id) {
           store.set(`a:${r.id}:cat`, r.category_id);

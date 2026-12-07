@@ -1782,7 +1782,7 @@ route('GET', '/api/admin/team-master', async ({ env, db, user }) => {
   const rows = (await db.prepare(`SELECT m.id, m.name, m.short_name, m.prefecture, m.owner_id, m.updated_at, length(m.logo) AS logo_len,
       (SELECT COUNT(*) FROM teams t WHERE t.master_id = m.id) AS uses, u.region AS owner_region, u.name AS owner_name
     FROM team_master m LEFT JOIN users u ON u.id = m.owner_id WHERE 1 = 1${sc.sql} ORDER BY m.prefecture, m.name`).bind(...sc.binds).all()).results;
-  return json({ masters: rows.map(({ logo_len, owner_id, ...m }) => ({ ...m, owner: owner_id === 'root' || !owner_id ? '全体管理者' : m.owner_region || m.owner_name || '',
+  return json({ masters: rows.map(({ logo_len, owner_id, ...m }) => ({ ...m, owner: owner_id === 'root' || !owner_id ? (isSales(env) ? 'システム管理者' : '全体管理者') : m.owner_region || m.owner_name || '',
     has_logo: !!logo_len, logo_v: logo_len ? `${logo_len}-${(m.updated_at || '').slice(0, 19)}` : null, can_edit: canEditMaster(user, { owner_id }) })),
     canImport: isSuper(user) && !user.viewer });
 }, 'admin');

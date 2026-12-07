@@ -2342,3 +2342,9 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
 .plan-bar .spacer { flex: 1; }
 .plan-bar .plan-note { color: #b45309; font-weight: 700; }
 .staff-count { margin: -4px 0 10px; font-weight: 700; color: var(--ink-2); }
+/* 大会の作成：カテゴリ（学年）を選ぶボタン */
+.cat-pick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.cat-pick-btn { min-height: 44px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); font-weight: 800; font-size: 15px; color: var(--ink); cursor: pointer; }
+.cat-pick-btn[aria-pressed="true"] { background: var(--age, var(--ink)); border-color: var(--age, var(--ink)); color: #fff; }
+@media (max-width: 380px) { .cat-pick { grid-template-columns: repeat(3, 1fr); } }
+div.field > span { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px; color: var(--ink-2); }
