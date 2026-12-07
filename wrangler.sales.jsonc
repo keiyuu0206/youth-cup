@@ -15,7 +15,7 @@
       "database_id": "f25d2f6e-e560-465c-92aa-a1946ffd07fd"
     }
   ],
-  "assets": { "directory": "./manuals" },
+  "assets": { "directory": "./manuals", "binding": "ASSETS" },
   "routes": [{ "pattern": "cup.infinex.cloud", "custom_domain": true }],
   // 販売用の目印（料金プランなど販売用だけの機能の切り替えに使う）
   "vars": { "EDITION": "sales" },

@@ -8,8 +8,8 @@
 <meta property="og:title" content="INFINEX｜少年サッカー大会の運営アプリ">
 <meta property="og:description" content="本部が点数を入れた瞬間に、保護者のスマホへ。組み分け・日程・要項・参加費の領収書まで、大会運営をまとめてスピーディーに。">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://youth-cup.infinex2026.workers.dev/lp/">
-<meta property="og:image" content="https://youth-cup.infinex2026.workers.dev/lp/m/og.png">
+<meta property="og:url" content="https://cup.infinex.cloud/">
+<meta property="og:image" content="https://cup.infinex.cloud/lp/m/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -29,7 +29,9 @@
     <nav class="nav-links" aria-label="ページ内のリンク">
       <a href="#why">特長</a><a href="#how">使い方</a><a href="#matchday">当日</a><a href="#fee">参加費</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a>
     </nav>
-    <a class="btn btn-primary btn-sm" href="#want">使ってみたい</a>
+    <a class="nav-login only-open" href="/admin">ログイン</a>
+    <a class="btn btn-primary btn-sm only-soon" href="#want">使ってみたい</a>
+    <a class="btn btn-primary btn-sm only-open" href="/admin?signup=1">無料で始める</a>
   </div>
 </header>
 
@@ -42,9 +44,11 @@
       <p class="eyebrow">少年サッカー大会の運営アプリ</p>
       <h1><span class="nw">大会の準備も、</span><span class="nw">当日の速報も。</span><br><em class="nw">スマホひとつで。</em></h1>
       <p class="lead">組み分け・日程づくり、大会要項、当日の結果の発信、参加費と領収書まで。INFINEXなら、少年サッカー大会の運営をひとつのアプリでスピーディーに進められます。保護者はアプリ不要、URLやQRを開くだけです。</p>
-      <p class="soon-pill"><span class="dot" aria-hidden="true"></span>COMING SOON ・ 新規導入の受付準備中</p>
+      <p class="soon-pill only-soon"><span class="dot" aria-hidden="true"></span>COMING SOON ・ 新規導入の受付準備中</p>
+      <p class="soon-pill only-open"><span class="dot" aria-hidden="true"></span>無料プランで、今すぐ始められます</p>
       <div class="cta-row">
-        <a class="btn btn-primary btn-lg" href="#want">使ってみたい！</a>
+        <a class="btn btn-primary btn-lg only-soon" href="#want">使ってみたい！</a>
+        <a class="btn btn-primary btn-lg only-open" href="/admin?signup=1">無料で始める</a>
         <a class="btn btn-ghost btn-lg" href="#how">使い方を見る</a>
       </div>
       <ul class="checks">
@@ -239,7 +243,7 @@
   <div class="wrap">
     <div class="sec-title reveal"><p class="eyebrow">FOR EVERYONE</p><h2>大会に関わる全員が、<br class="sp">同じ情報を</h2><p>役割ごとにアカウントを分けて、できる操作を絞れます。</p></div>
     <div class="roles">
-      <div class="role reveal"><span class="num">01</span><b>主催者・地域管理者</b><p>大会の作成、組み分け・日程、要項、参加費、資料の出力まで。</p></div>
+      <div class="role reveal"><span class="num">01</span><b><span class="only-soon">主催者・地域管理者</span><span class="only-open">主催者（団体の管理者）</span></b><p>大会の作成、組み分け・日程、要項、参加費、資料の出力まで。</p></div>
       <div class="role reveal"><span class="num">02</span><b>大会運営者（本部）</b><p>当日の結果の登録・修正、時間の調整、棄権、参加費の受付、SNS画像。</p></div>
       <div class="role reveal"><span class="num">03</span><b>スコア管理者・審判</b><p>結果の入力に絞った画面。審判は報告リンクから、ログインなしで送れます。</p></div>
       <div class="role reveal"><span class="num">04</span><b>保護者・チーム</b><p>URLやQRを開くだけ。登録もログインも要りません。</p></div>
@@ -254,8 +258,8 @@
       <div class="sec-title left"><p class="eyebrow">SECURITY</p><h2>安心して使える設計</h2></div>
       <ul class="points compact">
         <li><b>推測されにくいURL</b><span>閲覧ページ・領収書・報告リンクは、推測されにくい形で発行します。</span></li>
-        <li><b>役割ごとの権限</b><span>アカウントごとにできる操作が分かれています。</span></li>
-        <li><b>ログインの保護</b><span>パスワードを何度も間違えると、しばらくログインできなくなります。</span></li>
+        <li><b>役割ごとの権限</b><span>アカウントごとにできる操作が分かれています。<span class="only-open">団体ごとにデータが分かれ、ほかの団体からは見えません。</span></span></li>
+        <li><b>ログインの保護</b><span><span class="only-open">主催者はメールで届く1回限りのリンクでログイン。</span>パスワードを何度も間違えると、しばらくログインできなくなります。</span></li>
         <li><b>通信はすべて暗号化</b><span>やりとりはHTTPSで暗号化されます。</span></li>
       </ul>
     </div>
@@ -274,11 +278,38 @@
 <section class="block alt" id="pricing">
   <div class="wrap">
     <div class="sec-title reveal"><p class="eyebrow">PRICING</p><h2>料金</h2></div>
-    <div class="price reveal">
+    <div class="plans reveal only-open">
+      <div class="plan">
+        <p class="plan-name">無料プラン</p>
+        <p class="plan-price">¥0</p>
+        <ul>
+          <li>作成できる大会：<b>1件</b></li>
+          <li>チーム：<b>1大会10チーム</b>まで</li>
+          <li>大会運営者5人・スコア管理者10人まで</li>
+          <li>組み分け・日程・速報・要項・参加費と領収書など、すべての機能</li>
+        </ul>
+        <p class="plan-note">次の大会は、今の大会をコピーして作れます（元の大会は削除されます）。</p>
+        <a class="btn btn-ghost btn-lg" href="/admin?signup=1">無料で始める</a>
+      </div>
+      <div class="plan pro">
+        <p class="plan-name">有料プラン</p>
+        <p class="plan-price">¥1,000<small>／月（税込）</small></p>
+        <ul>
+          <li>作成できる大会：<b>20件</b></li>
+          <li>チーム：<b>最大26ブロック・12面・4日間</b>の大会まで</li>
+          <li>大会運営者5人・スコア管理者10人まで</li>
+          <li>無料プランのすべての機能</li>
+        </ul>
+        <p class="plan-note">無料で登録したあと、管理画面からいつでも切り替えられます。解約もいつでもできます。</p>
+        <a class="btn btn-primary btn-lg" href="/admin?signup=1">無料で登録して始める</a>
+      </div>
+    </div>
+    <p class="plans-foot only-open">1つの大会につきカテゴリ（学年）は1つです。保護者・チームの方が料金を支払うことはありません。</p>
+    <div class="price reveal only-soon">
       <p class="soon-big">COMING SOON</p>
       <p>料金プランは近日公開予定です。<br>保護者・チームの方が料金を支払うことはありません。</p>
     </div>
-    <div class="want reveal" id="want">
+    <div class="want reveal only-soon" id="want">
       <h3>使ってみたいですか？</h3>
       <p class="muted">ボタンを押していただくと、公開に向けた準備の参考にさせていただきます。どんな大会で使いたいか、選んでいただけるとうれしいです（任意）。</p>
       <div class="chips" id="scenes" role="group" aria-label="使いたい場面">
@@ -309,7 +340,7 @@
     <div class="sec-title reveal"><p class="eyebrow">FAQ</p><h2>よくある質問</h2></div>
     <div class="faq reveal">
       <details><summary>保護者はアプリを入れたり、登録したりする必要がありますか？</summary><p>必要ありません。主催者から届いたURLやQRを開くだけで、日程・結果・順位表・トーナメント表を見られます。ホーム画面に追加しておくと、次からすぐ開けます。</p></details>
-      <details><summary>どのくらいの規模の大会に対応していますか？</summary><p>1カテゴリにつき最大12面のコート、26ブロック、最大4日間の開催に対応しています。U7〜U12など、複数のカテゴリを同じ大会で運営できます。</p></details>
+      <details><summary>どのくらいの規模の大会に対応していますか？</summary><p>1カテゴリにつき最大12面のコート、26ブロック、最大4日間の開催に対応しています。<span class="only-soon">U7〜U12など、複数のカテゴリを同じ大会で運営できます。</span><span class="only-open">U7〜U12などのカテゴリ（学年）ごとに、大会を1つずつ作ります（無料プランは10チームまで）。</span></p></details>
       <details><summary>パソコンが苦手でも使えますか？</summary><p>準備はパソコンが便利ですが、当日の本部はスマホだけで運営できます。大会の作成から当日までの操作を、使う人ごとのマニュアル（PDF）でご案内しています。</p></details>
       <details><summary>当日、試合が遅れたらどうなりますか？</summary><p>「時間の調整」で、指定した時刻以降の試合をまとめてずらせます。雨天の中断や試合時間の短縮、終わらなかった試合を翌日に移すこともできます。変更はすぐ閲覧ページに反映され、間違えたときは1つ前に戻せます。</p></details>
       <details><summary>審判やチームから結果を送ってもらえますか？</summary><p>はい。試合ごとの報告リンクをLINEで送ると、受け取った人がスマホで点数を送れます。届いた結果は「仮登録」になり、本部が確認して承認すると公開されます。</p></details>
@@ -317,7 +348,11 @@
       <details><summary>領収書は紙でも渡せますか？</summary><p>A4に2・3・6枚ずつまとめて事前に印刷できます。当日その場で印刷する、QRを読み取ってもらう、LINEでリンクを送る、から選べます。</p></details>
       <details><summary>毎回チーム名を入力するのが大変です。</summary><p>一度登録したチームはチームマスタに貯まります。次の大会からは参加チーム一覧を貼り付けるだけで、名前・都道府県・ロゴが自動で入ります。似ている名前は候補から選べます。</p></details>
       <details><summary>前回の大会を使い回せますか？</summary><p>大会をコピーして新規作成できます。カテゴリの設定や要項を引き継ぎ、日付やチームだけ入れ替えればすぐに準備できます。</p></details>
-      <details><summary>料金はいくらですか？</summary><p>料金プランは近日公開予定です。このページの「使ってみたい！」を押していただくと、公開に向けた参考にさせていただきます。</p></details>
+      <details class="only-soon"><summary>料金はいくらですか？</summary><p>料金プランは近日公開予定です。このページの「使ってみたい！」を押していただくと、公開に向けた参考にさせていただきます。</p></details>
+      <details class="only-open"><summary>料金はいくらですか？</summary><p>大会1件・10チームまでは無料です。それ以上は有料プラン（月額1,000円・税込）で、大会を20件まで、最大12面・4日間の大会まで作れます。保護者・チームの方の料金はかかりません。</p></details>
+      <details class="only-open"><summary>無料プランで次の大会を作るには？</summary><p>今の大会を削除して新しく作るか、今の大会をコピーして作ります。コピーするとチームや設定を引き継げますが、元の大会（結果・URL・QRコード）は削除されます。大会を残したい場合は、有料プランをご利用ください。</p></details>
+      <details class="only-open"><summary>解約するとどうなりますか？</summary><p>支払い済みの期間の終わりまでは、有料プランのまま使えます。その後は、作成済みの大会を見ることと削除だけができます。保護者向けのページはそのまま見られます。有料プランを再開すると、元どおり使えます。</p></details>
+      <details class="only-open"><summary>パスワードは必要ですか？</summary><p>主催者はパスワード不要です。登録したメールアドレスに届くリンクからログインします。一度ログインすると、30日間使わなかった場合を除いて、ログインしたままになります。当日の本部の方などには、IDとパスワードで使う「大会運営者」「スコア管理者」のアカウントを発行できます。</p></details>
     </div>
   </div>
 </section>
@@ -327,7 +362,8 @@
   <div class="wrap reveal">
     <h2>次の大会から、<br class="sp">運営をスピーディーに。</h2>
     <p>本部も、保護者も、同じ情報をリアルタイムで。</p>
-    <a class="btn btn-primary btn-lg" href="#want">使ってみたい！</a>
+    <a class="btn btn-primary btn-lg only-soon" href="#want">使ってみたい！</a>
+    <a class="btn btn-primary btn-lg only-open" href="/admin?signup=1">無料で始める</a>
   </div>
 </section>
 
@@ -336,8 +372,10 @@
 <footer class="foot">
   <div class="wrap foot-in">
     <a class="brand" href="#top"><img src="/favicon.svg" alt="" width="28" height="28"><span>INFINEX</span></a>
-    <p class="muted small">Powered by INFINITY FOOTBALL CLUB</p>
-    <p class="muted small">© INFINITY FOOTBALL CLUB</p>
+    <nav class="foot-links only-open" aria-label="規約など"><a href="/terms">利用規約</a><a href="/privacy">プライバシーポリシー</a><a href="/legal">特定商取引法に基づく表記</a><a href="mailto:support@infinex.cloud">お問い合わせ</a></nav>
+    <p class="muted small only-soon">Powered by INFINITY FOOTBALL CLUB</p>
+    <p class="muted small only-soon">© INFINITY FOOTBALL CLUB</p>
+    <p class="muted small only-open">© INFINEX</p>
   </div>
 </footer>
 

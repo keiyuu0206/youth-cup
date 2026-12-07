@@ -295,3 +295,4 @@
 - 販売用：団体ごとに発行できる大会運営者は5人・スコア管理者は10人まで（STAFF_LIMIT。停止中も数に入る）。
 - 販売用の呼び方：全体管理者 →「システム管理者」（画面の SUPER()、マスタの持ち主の表示）。INFINITYは「全体管理者」のまま。かんたん作成のカテゴリはU7〜U12のボタンから選ぶ。
 - 販売用の規約：/terms・/privacy・/legal（manuals/terms.html など、doc.css）。2026年12月1日制定、問い合わせ support@infinex.cloud。新規登録は同意のチェックが必要（agree）、有料プランの申し込み前に確認の画面。
+- 販売用のトップ（/）は紹介ページ（ASSETS 経由で /lp/ を返す）。SIGNUP_OPEN なら <html> に is-open を付け、料金表・「無料で始める」・規約リンクを表示（.only-open / .only-soon）。/lp/ は lp.js が /api/lp/status の open で切り替え。INFINITYは今までどおり近日公開の表示。

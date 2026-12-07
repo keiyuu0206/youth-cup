@@ -848,6 +848,15 @@ export default {
         return new Response('エラーが発生しました', { status: 500 });
       }
     }
+    // 販売用：トップページは紹介ページ（受付中なら、最初から料金表と「無料で始める」の表示で返す）
+    if (url.pathname === '/' && env.EDITION === 'sales' && env.ASSETS && (req.method === 'GET' || req.method === 'HEAD')) {
+      const r = await env.ASSETS.fetch(new Request(new URL('/lp/', url), req));
+      if (r.ok) {
+        const open = env.SIGNUP_OPEN === '1' || env.SIGNUP_OPEN === 'true';
+        const html = (await r.text()).replace('<html lang="ja" class="no-js">', `<html lang="ja" class="no-js${open ? ' is-open' : ''}">`);
+        return new Response(req.method === 'HEAD' ? null : html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
+      }
+    }
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, url);
     // チーム関係者向けの結果の登録（/api/rel/）は終了。データ（PINなど）は残し、操作だけを受け付けない
     if (url.pathname.startsWith('/api/rel/')) return json({ error: 'チーム関係者向けの結果の登録は終了しました。試合結果は大会本部で登録します。' }, 410);
@@ -3292,9 +3301,9 @@ route('POST', '/api/admin/receipts/:rid/reissue', async ({ req, db, params, user
 // 受け取った人が見る領収書（QR・LINEのリンク）。番号を知っている人だけが開ける
 // ---------- 紹介ページ（/lp/）の「使ってみたい」 ----------
 const LP_SCENES = ['地域の大会', 'クラブ主催の大会', '協会・連盟', 'リーグ戦', 'その他'];
-route('GET', '/api/lp/status', async ({ db }) => {
+route('GET', '/api/lp/status', async ({ env, db }) => {
   const c = await db.prepare('SELECT COUNT(*) AS n FROM lp_interest').first();
-  return json({ interest: c.n >= 10 ? c.n : null });
+  return json({ interest: c.n >= 10 ? c.n : null, open: isSales(env) && signupOpen(env) });
 });
 route('POST', '/api/lp/interest', async ({ req, db }) => {
   const b = await body(req);

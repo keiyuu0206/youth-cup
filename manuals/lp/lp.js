@@ -108,11 +108,13 @@ document.documentElement.classList.remove('no-js');
     setTimeout(thanks, 450);
   });
   fetch('/api/lp/status').then((r) => r.json()).then((s) => {
+    // 受付中（販売用で SIGNUP_OPEN）なら、料金表と「無料で始める」に切り替える
+    if (s && s.open) document.documentElement.classList.add('is-open');
     if (s && s.interest) { const c = $('#wantCount'); c.textContent = `${s.interest.toLocaleString('ja-JP')}件の「使ってみたい」をいただいています`; c.hidden = false; }
   }).catch(() => {});
 
   // シェア
-  const url = location.origin + '/lp/';
+  const url = location.origin + (document.documentElement.classList.contains('is-open') || location.pathname === '/' ? '/' : '/lp/');
   const text = '少年サッカー大会の運営アプリ「INFINEX」。組み分け・日程づくりから当日の速報、参加費の領収書まで、スマホでスピーディーに。';
   $('#shX').href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   $('#shLine').href = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}`;
