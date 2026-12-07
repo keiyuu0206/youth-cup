@@ -1423,13 +1423,14 @@ route('GET', '/api/admin/tournaments/:id', async ({ db, params, url, user }) => 
 // ---------- 当日のチームの入れ替え ----------
 // 来られなくなったチームの枠に、別のチームを入れる。枠（チームの番号）はそのままなので、日程・組み合わせ・結果はそのまま
 // 新しいチームが入る。前の名前・ロゴなどは team_swaps に残し、［元に戻す］で戻せる
-route('GET', '/api/admin/tournaments/:id/swap-masters', async ({ db, params, user }) => {
+route('GET', '/api/admin/tournaments/:id/swap-masters', async ({ env, db, params, user }) => {
   await getTournament(db, params.id, user);
-  const rows = (await db.prepare('SELECT id, name, short_name, prefecture, length(logo) AS logo_len FROM team_master ORDER BY prefecture, name').all()).results;
+  const sc = ownerIn(masterOwners(env, user));
+  const rows = (await db.prepare(`SELECT id, name, short_name, prefecture, length(logo) AS logo_len FROM team_master WHERE 1 = 1${sc.sql} ORDER BY prefecture, name`).bind(...sc.binds).all()).results;
   return json({ masters: rows.map(({ logo_len, ...m }) => ({ ...m, has_logo: !!logo_len })) });
 }, 'admin');
 
-route('POST', '/api/admin/teams/:id/swap', async ({ db, params, req, user }) => {
+route('POST', '/api/admin/teams/:id/swap', async ({ env, db, params, req, user }) => {
   const team = await db.prepare('SELECT * FROM teams WHERE id = ?').bind(params.id).first();
   if (!team) fail(404, 'チームが見つかりません');
   const c = await getCategory(db, team.category_id, user);
@@ -1437,7 +1438,7 @@ route('POST', '/api/admin/teams/:id/swap', async ({ db, params, req, user }) => 
   let after;
   if (b.master_id) {
     const m = await db.prepare('SELECT * FROM team_master WHERE id = ?').bind(b.master_id).first();
-    if (!m) fail(404, 'チームマスタが見つかりません');
+    if (!m || !masterVisible(masterOwners(env, user), m)) fail(404, 'チームマスタが見つかりません');
     after = { name: clip(b.name, 60) || m.name, short_name: m.short_name || null, club: m.name, logo: m.logo || null, prefecture: m.prefecture || null, master_id: m.id };
   } else {
     const name = clip(b.name, 60);
@@ -1676,11 +1677,12 @@ route('POST', '/api/admin/categories/:cid/teams', async ({ req, env, db, params,
     const club = x.club ? clip(x.club, 60) : null;
     const pref = x.prefecture ? clip(x.prefecture, 12) : null;
     let mid = x.master_id ? String(x.master_id) : null;
+    if (mid && masterOwners(env, user) && !masterVisible(masterOwners(env, user), await db.prepare('SELECT owner_id FROM team_master WHERE id = ?').bind(mid).first())) mid = null;
     // マスタに無いチーム：マスタにも登録する（同じ名前・都道府県がすでにあれば、それを使う）
     if (!mid && x.newMaster && ['super', 'region'].includes(user.role)) {
       const mname = clip(x.master_name || name, 60);
       const mpref = x.master_prefecture !== undefined ? (x.master_prefecture ? clip(x.master_prefecture, 12) : null) : pref;
-      mid = await findMaster(db, mname, mpref);
+      mid = await findMaster(db, mname, mpref, masterOwners(env, user));
       if (!mid) {
         mid = uid();
         await db.prepare('INSERT INTO team_master (id, name, short_name, prefecture, logo, norm, owner_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -1741,10 +1743,21 @@ route('DELETE', '/api/admin/teams/:id', async ({ db, params, user, url }) => {
 
 const canEditMaster = (user, m) => isSuper(user) && !user.viewer || (user.role === 'region' && m.owner_id === user.id);
 const mustMasterUser = (user) => { if (!['super', 'region'].includes(user.role)) fail(403, 'チームマスタは管理者だけが使えます'); };
+// 販売用：チームマスタは団体ごと（ほかの団体のロゴや名前と混ざらないように）。全体管理者はすべてを見られる（集約）。
+// MASTER_SHARED=1 にすると、全体管理者のマスタ（共通）も各団体が使える（変更はできない）
+const masterOwners = (env, user) => {
+  if (env.EDITION !== 'sales' || isSuper(user)) return null; // すべて
+  const own = isStaffRole(user.role) ? user.parent_id || 'root' : user.id;
+  if (own === 'root') return null;
+  return env.MASTER_SHARED === '1' ? [own, 'root'] : [own];
+};
+const ownerIn = (owners, col = 'owner_id') => (owners ? { sql: ` AND ${col} IN (${owners.map(() => '?').join(', ')})`, binds: owners } : { sql: '', binds: [] });
+const masterVisible = (owners, m) => !owners || (m && owners.includes(m.owner_id || 'root'));
 
 // 同じ名前（表記ゆれを除く）・同じ都道府県のマスタ。都道府県が片方しか無いときも同じとみなす
-async function findMaster(db, name, pref) {
-  const rows = (await db.prepare('SELECT id, prefecture FROM team_master WHERE norm = ?').bind(normKey(name)).all()).results;
+async function findMaster(db, name, pref, owners = null) {
+  const sc = ownerIn(owners, "IFNULL(owner_id, 'root')");
+  const rows = (await db.prepare(`SELECT id, prefecture FROM team_master WHERE norm = ?${sc.sql}`).bind(normKey(name), ...sc.binds).all()).results;
   const same = rows.filter((r) => (r.prefecture || null) === (pref || null));
   if (same.length) return same[0].id;
   const loose = rows.filter((r) => !pref || !r.prefecture);
@@ -1756,32 +1769,34 @@ async function getMaster(db, id) {
   return m;
 }
 
-route('GET', '/api/admin/team-master', async ({ db, user }) => {
+route('GET', '/api/admin/team-master', async ({ env, db, user }) => {
   mustMasterUser(user);
+  const sc = ownerIn(masterOwners(env, user), "IFNULL(m.owner_id, 'root')");
   const rows = (await db.prepare(`SELECT m.id, m.name, m.short_name, m.prefecture, m.owner_id, m.updated_at, length(m.logo) AS logo_len,
       (SELECT COUNT(*) FROM teams t WHERE t.master_id = m.id) AS uses, u.region AS owner_region, u.name AS owner_name
-    FROM team_master m LEFT JOIN users u ON u.id = m.owner_id ORDER BY m.prefecture, m.name`).all()).results;
+    FROM team_master m LEFT JOIN users u ON u.id = m.owner_id WHERE 1 = 1${sc.sql} ORDER BY m.prefecture, m.name`).bind(...sc.binds).all()).results;
   return json({ masters: rows.map(({ logo_len, owner_id, ...m }) => ({ ...m, owner: owner_id === 'root' || !owner_id ? '全体管理者' : m.owner_region || m.owner_name || '',
     has_logo: !!logo_len, logo_v: logo_len ? `${logo_len}-${(m.updated_at || '').slice(0, 19)}` : null, can_edit: canEditMaster(user, { owner_id }) })),
     canImport: isSuper(user) && !user.viewer });
 }, 'admin');
 
-route('GET', '/api/admin/team-master/:id/logo', async ({ db, params, user }) => {
+route('GET', '/api/admin/team-master/:id/logo', async ({ env, db, params, user }) => {
   mustMasterUser(user);
-  const m = await db.prepare('SELECT logo FROM team_master WHERE id = ?').bind(params.id).first();
-  if (!m || !m.logo) return new Response('見つかりません', { status: 404 });
+  const m = await db.prepare('SELECT logo, owner_id FROM team_master WHERE id = ?').bind(params.id).first();
+  if (!m || !m.logo || !masterVisible(masterOwners(env, user), m)) return new Response('見つかりません', { status: 404 });
   const r = await sponsorImageFromData(m.logo);
   r.headers.set('Cache-Control', 'private, max-age=86400');
   return r;
 }, 'admin');
 
-route('POST', '/api/admin/team-master', async ({ req, db, user }) => {
+route('POST', '/api/admin/team-master', async ({ req, env, db, user }) => {
   mustMasterUser(user);
   const b = await body(req);
   const name = clip(b.name, 60);
   if (!name) fail(400, 'チーム名を入力してください');
   const pref = b.prefecture ? clip(b.prefecture, 12) : null;
-  const dup = await db.prepare('SELECT id FROM team_master WHERE norm = ? AND IFNULL(prefecture, \'\') = ?').bind(normKey(name), pref || '').first();
+  const sc = ownerIn(masterOwners(env, user), "IFNULL(owner_id, 'root')");
+  const dup = await db.prepare(`SELECT id FROM team_master WHERE norm = ? AND IFNULL(prefecture, '') = ?${sc.sql}`).bind(normKey(name), pref || '', ...sc.binds).first();
   if (dup) fail(409, '同じ名前・都道府県のチームがすでにマスタにあります');
   const id = uid();
   await db.prepare('INSERT INTO team_master (id, name, short_name, prefecture, logo, norm, owner_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -1789,14 +1804,15 @@ route('POST', '/api/admin/team-master', async ({ req, db, user }) => {
   return json({ ok: true, id });
 }, 'admin');
 
-route('PATCH', '/api/admin/team-master/:id', async ({ req, db, params, user }) => {
+route('PATCH', '/api/admin/team-master/:id', async ({ req, env, db, params, user }) => {
   mustMasterUser(user);
   const m = await getMaster(db, params.id);
   if (!canEditMaster(user, m)) fail(403, 'このチームは、登録した地域の管理者か全体管理者だけが変更できます');
   const b = await body(req);
   const name = b.name !== undefined ? clip(b.name, 60) || m.name : m.name;
   const pref = b.prefecture !== undefined ? clip(b.prefecture, 12) || null : m.prefecture;
-  const dup = await db.prepare('SELECT id FROM team_master WHERE norm = ? AND IFNULL(prefecture, \'\') = ? AND id != ?').bind(normKey(name), pref || '', m.id).first();
+  const sc = ownerIn(masterOwners(env, user), "IFNULL(owner_id, 'root')");
+  const dup = await db.prepare(`SELECT id FROM team_master WHERE norm = ? AND IFNULL(prefecture, '') = ? AND id != ?${sc.sql}`).bind(normKey(name), pref || '', m.id, ...sc.binds).first();
   if (dup) fail(409, '同じ名前・都道府県のチームがすでにマスタにあります（重なっているときは「統合」を使ってください）');
   await db.prepare('UPDATE team_master SET name = ?, short_name = ?, prefecture = ?, logo = ?, norm = ?, updated_at = ? WHERE id = ?').bind(
     name, b.short_name !== undefined ? clip(b.short_name, 20) || null : m.short_name, pref,
@@ -1814,12 +1830,13 @@ route('DELETE', '/api/admin/team-master/:id', async ({ db, params, user }) => {
 }, 'admin');
 
 // 統合：二重に登録されたチームを1つにまとめる（消す側を使った大会のチームは、残す側を指すようにする）
-route('POST', '/api/admin/team-master/:id/merge', async ({ req, db, params, user }) => {
+route('POST', '/api/admin/team-master/:id/merge', async ({ req, env, db, params, user }) => {
   mustMasterUser(user);
   const m = await getMaster(db, params.id);
   if (!canEditMaster(user, m)) fail(403, 'このチームは、登録した地域の管理者か全体管理者だけが統合できます');
   const b = await body(req);
   const into = await getMaster(db, String(b.into || ''));
+  if (!masterVisible(masterOwners(env, user), into)) fail(404, 'マスタのチームが見つかりません');
   if (into.id === m.id) fail(400, '同じチームは統合できません');
   await db.batch([
     db.prepare('UPDATE teams SET master_id = ? WHERE master_id = ?').bind(into.id, m.id),
@@ -1868,10 +1885,11 @@ route('POST', '/api/admin/team-master/import', async ({ db, user }) => {
 // ---------- 大会のチーム → チームマスタへの反映（ロゴ・都道府県）----------
 // 大会のチームとマスタを並べて違いを出す。マスタが空ならその分を埋める候補、両方にあって違うなら「どちらを残すか」を選んでもらう
 // 大会のチームのデータは変えない（マスタだけを、選んだ項目だけ書き換える）
-async function masterDiffRows(db, tournamentId, user) {
+async function masterDiffRows(db, tournamentId, user, owners = null) {
   const teams = (await db.prepare(`SELECT tm.id, tm.name, tm.club, tm.prefecture, tm.master_id, tm.logo, c.name AS cat_name
     FROM teams tm JOIN categories c ON c.id = tm.category_id WHERE c.tournament_id = ? ORDER BY c.sort, c.created_at, tm.name`).bind(tournamentId).all()).results;
-  const masters = (await db.prepare('SELECT id, name, norm, prefecture, logo, owner_id, updated_at FROM team_master').all()).results;
+  const msc = ownerIn(owners, "IFNULL(owner_id, 'root')");
+  const masters = (await db.prepare(`SELECT id, name, norm, prefecture, logo, owner_id, updated_at FROM team_master WHERE 1 = 1${msc.sql}`).bind(...msc.binds).all()).results;
   const byId = new Map(masters.map((m) => [m.id, m]));
   const byNorm = new Map();
   for (const m of masters) (byNorm.get(m.norm) || byNorm.set(m.norm, []).get(m.norm)).push(m);
@@ -1907,19 +1925,21 @@ async function masterDiffRows(db, tournamentId, user) {
   return out;
 }
 
-route('GET', '/api/admin/tournaments/:id/master-diff', async ({ db, params, user }) => {
+route('GET', '/api/admin/tournaments/:id/master-diff', async ({ env, db, params, user }) => {
   mustMasterUser(user);
   const t = await getTournament(db, params.id, user);
-  return json({ rows: await masterDiffRows(db, t.id, user) });
+  return json({ rows: await masterDiffRows(db, t.id, user, masterOwners(env, user)) });
 }, 'admin');
 
-route('POST', '/api/admin/tournaments/:id/master-sync', async ({ db, params, req, user }) => {
+route('POST', '/api/admin/tournaments/:id/master-sync', async ({ env, db, params, req, user }) => {
   mustMasterUser(user);
   if (user.viewer) fail(403, '閲覧専用のアカウントでは変更できません');
   const t = await getTournament(db, params.id, user);
   const b = await body(req);
   const want = new Map((Array.isArray(b.items) ? b.items : []).slice(0, 500).map((x) => [String(x.team_id), x]));
-  const rows = await masterDiffRows(db, t.id, user);
+  const owners = masterOwners(env, user);
+  const osc = ownerIn(owners, "IFNULL(owner_id, 'root')");
+  const rows = await masterDiffRows(db, t.id, user, owners);
   const stmts = [];
   let updated = 0, created = 0, skipped = 0;
   for (const r of rows) {
@@ -1933,7 +1953,7 @@ route('POST', '/api/admin/tournaments/:id/master-sync', async ({ db, params, req
       if (w.pref && r.pref && r.team_pref) { sets.push('prefecture = ?'); vals.push(clip(r.team_pref, 12)); }
       if (!sets.length) continue;
       if (w.pref && r.pref) {
-        const dup = await db.prepare('SELECT id FROM team_master WHERE norm = (SELECT norm FROM team_master WHERE id = ?) AND IFNULL(prefecture, \'\') = ? AND id != ?').bind(r.master.id, r.team_pref || '', r.master.id).first();
+        const dup = await db.prepare(`SELECT id FROM team_master WHERE norm = (SELECT norm FROM team_master WHERE id = ?) AND IFNULL(prefecture, '') = ? AND id != ?${osc.sql}`).bind(r.master.id, r.team_pref || '', r.master.id, ...osc.binds).first();
         if (dup) { skipped++; continue; }
       }
       stmts.push(db.prepare(`UPDATE team_master SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).bind(...vals, now(), r.master.id));
@@ -1941,7 +1961,7 @@ route('POST', '/api/admin/tournaments/:id/master-sync', async ({ db, params, req
     } else if (w.create) {
       const name = clip(r.new_name, 60);
       if (!normKey(name)) continue;
-      const dup = await db.prepare('SELECT id FROM team_master WHERE norm = ? AND IFNULL(prefecture, \'\') = ?').bind(normKey(name), r.team_pref || '').first();
+      const dup = await db.prepare(`SELECT id FROM team_master WHERE norm = ? AND IFNULL(prefecture, '') = ?${osc.sql}`).bind(normKey(name), r.team_pref || '', ...osc.binds).first();
       if (dup) { skipped++; continue; }
       stmts.push(db.prepare('INSERT INTO team_master (id, name, short_name, prefecture, logo, norm, owner_id, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)')
         .bind(uid(), name, r.team_pref || null, team ? team.logo : null, normKey(name), ownerOf(user), now(), now()));

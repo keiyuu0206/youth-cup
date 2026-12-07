@@ -826,7 +826,9 @@ async function mastersView(root, navigate) {
     h('section', { class: 'panel' },
       h('div', { class: 'row', style: { alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' } },
         h('div', { style: { flex: '1 1 320px' } }, h('h2', { style: { margin: '0 0 4px' } }, 'チームマスタ'),
-          h('p', { class: 'muted small', style: { margin: 0 } }, '全国で共通のチームの一覧です。大会の「チーム」で参加チーム一覧を貼り付けると、ここと照らし合わせて名前・都道府県・ロゴを自動で入れます。追加は全体管理者と地域管理者、変更・削除は全体管理者と登録した地域の管理者ができます。')),
+          h('p', { class: 'muted small', style: { margin: 0 } }, SALES && !isSuperUser()
+            ? 'あなたの団体のチームの一覧です（ほかの団体からは見えません）。大会の「チーム」で参加チーム一覧を貼り付けると、ここと照らし合わせて名前・都道府県・ロゴを自動で入れます。'
+            : '全国で共通のチームの一覧です。大会の「チーム」で参加チーム一覧を貼り付けると、ここと照らし合わせて名前・都道府県・ロゴを自動で入れます。追加は全体管理者と地域管理者、変更・削除は全体管理者と登録した地域の管理者ができます。')),
         canAdd ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => editMaster(null) }, '＋ チームを追加') : null,
         data.canImport ? h('button', { class: 'btn', type: 'button', onclick: async () => {
           if (!(await confirmDialog('これまでの大会のチームからマスタを作ります', 'これまでに登録したすべての大会のチームを読み取って、マスタに無いチームを追加します。「さくらFC（静岡）」のような名前は、名前と都道府県に分けて登録します。大会のチームのデータは変わりません。何度押しても、同じチームは増えません。', '作る'))) return;

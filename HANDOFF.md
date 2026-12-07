@@ -287,3 +287,8 @@
 - `/api/billing/checkout`（Checkout の URL。metadata.app=infinex-cup・uid）・`/api/billing/portal`（カスタマーポータル）・`/api/stripe/webhook`（署名確認・`stripe_events` で重複を除く・metadata.app が違う通知は無視）。
 - users に追加：stripe_customer_id・stripe_subscription_id・sub_status・period_end・cancel_at。契約が active/trialing/past_due なら plan=paid、canceled/unpaid/incomplete_expired なら plan=ended（閲覧のみ。/api/billing/ は使える）。
 - 設定：`STRIPE_SECRET_KEY`・`STRIPE_PRICE_ID`・`STRIPE_WEBHOOK_SECRET`。Webhook：https://cup.infinex.cloud/api/stripe/webhook（checkout.session.completed、customer.subscription.created/updated/deleted）。
+
+## 販売用：チームマスタは団体ごと
+- `masterOwners(env, user)`：販売用の団体（と配下の大会運営者）は自分の団体のマスタだけ。全体管理者はすべて（集約して見られる。一覧に団体名が出る）。INFINITYは今までどおり全員共通。
+- `MASTER_SHARED=1` にすると、全体管理者のマスタ（共通）を各団体も使える（変更は不可）。既定はオフ。
+- 範囲を入れた所：一覧・ロゴ・追加/変更の重複確認・統合・チーム追加（findMaster・master_id）・当日の入れ替え・大会→マスタへの反映。
