@@ -1086,6 +1086,7 @@ route('POST', '/api/auth/request', async ({ req, env, db, url }) => {
   const orgName = clip(b.name, 60);
   if (signup && !signupOpen(env)) fail(403, '新規登録の受付はまだ始まっていません');
   if (signup && !orgName) fail(400, '団体名を入力してください');
+  if (signup && b.agree !== true) fail(400, '利用規約とプライバシーポリシーへの同意が必要です');
   const ip = req.headers.get('CF-Connecting-IP') || 'local';
   for (const [key, max] of [[`mail:${ip}`, 10], [`mailto:${email}`, 3]]) {
     const rl = await rateLimit(db, key, max);

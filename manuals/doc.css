@@ -1,0 +1,31 @@
+/* 販売用：利用規約・プライバシーポリシー・特定商取引法に基づく表記 */
+:root { --ink: #111513; --ink-2: #4a5550; --line: #e3e8e4; --bg: #fafbf9; --accent: #C8FF3D; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic UI', Meiryo, sans-serif; font-size: 15.5px; line-height: 1.85; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+.doc-head { background: #0A0C0B; color: #fff; }
+.doc-head .in { max-width: 820px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 10px; }
+.doc-head .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; letter-spacing: .02em; }
+.doc-head .brand img { width: 28px; height: 28px; }
+.doc-head .brand small { font-weight: 600; color: #A3ACA7; font-size: 13px; }
+main.doc { max-width: 820px; margin: 0 auto; padding: 28px 20px 48px; }
+.doc h1 { font-size: 1.6rem; line-height: 1.35; margin: 0 0 16px; }
+.doc h2 { font-size: 1.08rem; margin: 32px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.doc p { margin: 0 0 10px; }
+.doc ol, .doc ul { margin: 0 0 10px; padding-left: 1.4em; }
+.doc li { margin: 0 0 6px; }
+.doc .lead { color: var(--ink-2); }
+.doc table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 14.5px; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.doc th { width: 30%; background: #f3f5f2; font-weight: 700; }
+.doc tr:last-child th, .doc tr:last-child td { border-bottom: 0; }
+.doc .small { font-size: 13.5px; color: var(--ink-2); }
+.doc .date { margin-top: 28px; color: var(--ink-2); font-size: 14px; }
+.doc-foot { border-top: 1px solid var(--line); }
+.doc-foot .in { max-width: 820px; margin: 0 auto; padding: 18px 20px 32px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13.5px; color: var(--ink-2); }
+.doc-foot a[aria-current="page"] { font-weight: 700; color: var(--ink); text-decoration: none; }
+@media (max-width: 560px) {
+  .doc th, .doc td { display: block; width: 100%; }
+  .doc th { border-bottom: 0; padding-bottom: 2px; }
+}

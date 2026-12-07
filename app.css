@@ -2348,3 +2348,6 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
 .cat-pick-btn[aria-pressed="true"] { background: var(--age, var(--ink)); border-color: var(--age, var(--ink)); color: #fff; }
 @media (max-width: 380px) { .cat-pick { grid-template-columns: repeat(3, 1fr); } }
 div.field > span { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 4px; color: var(--ink-2); }
+.agree-check { align-items: flex-start; font-size: 14px; }
+.agree-check a, .legal-links a { color: inherit; text-decoration: underline; }
+.legal-links { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-2); margin: 4px 0 0; }

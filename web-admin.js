@@ -557,9 +557,21 @@ let SALES = false;
 // 呼び方：販売用では「システム管理者」（INFINITYは「全体管理者」のまま）
 const SUPER = () => (SALES ? 'システム管理者' : '全体管理者');
 // 販売用：有料プランの申し込み（Stripe の支払い画面へ）と、契約・お支払いの画面
-async function goCheckout() {
-  const r = await run(() => api('POST', '/api/billing/checkout'));
-  if (r && r.url) location.href = r.url;
+function goCheckout() {
+  modal({
+    title: '有料プラン（月額1,000円・税込）',
+    content: h('div', { class: 'stack' },
+      h('ul', { class: 'small', style: { margin: 0, paddingLeft: '1.2em' } },
+        h('li', null, '大会を20個まで作れます。チーム数は通常の上限まで登録できます。'),
+        h('li', null, '1か月ごとに自動で更新されます。「契約・お支払い」からいつでも解約でき、支払い済みの期間の終わりまで使えます。'),
+        h('li', null, '解約して期間が終わると、作成済みの大会は見ることと削除だけができます（保護者向けのページはそのまま見られます）。')),
+      h('p', { class: 'legal-links small', style: { margin: 0 } }, h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, '利用規約'), h('a', { href: '/legal', target: '_blank', rel: 'noopener' }, '特定商取引法に基づく表記'))),
+    actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: '同意して支払いへ進む', kind: 'btn-primary', onClick: async () => {
+      const r = await run(() => api('POST', '/api/billing/checkout'));
+      if (r && r.url) { location.href = r.url; return true; }
+      return true;
+    } }],
+  });
 }
 async function goPortal() {
   const r = await run(() => api('POST', '/api/billing/portal'));
@@ -612,7 +624,7 @@ function magicView(root, token, onDone) {
 // 販売用：メールアドレスでログイン・新規登録
 function salesLoginView(root, onDone, conf) {
   const qs = new URLSearchParams(location.search);
-  const st = { mode: qs.get('signup') && conf.signupOpen ? 'signup' : 'login', email: '', name: '', sent: false };
+  const st = { mode: qs.get('signup') && conf.signupOpen ? 'signup' : 'login', email: '', name: '', sent: false, agree: false };
   try { st.email = localStorage.getItem('yc:email') || ''; } catch { /* 無視 */ }
   const box = h('div', { class: 'wrap stack', style: { marginTop: '24px', maxWidth: '420px' } });
   let timer = null;
@@ -643,11 +655,15 @@ function salesLoginView(root, onDone, conf) {
         ? h('p', { class: 'notice' }, '新規登録の受付は、まもなく始まります。もうしばらくお待ちください。')
         : h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); send(err); } },
           signup ? h('label', { class: 'field' }, h('span', null, '団体名（チーム名・クラブ名）'), name) : null,
-          h('label', { class: 'field' }, h('span', null, 'メールアドレス'), email), err,
+          h('label', { class: 'field' }, h('span', null, 'メールアドレス'), email),
+          signup ? h('label', { class: 'check agree-check' }, h('input', { type: 'checkbox', checked: st.agree, onchange: (e) => { st.agree = e.target.checked; } }),
+            h('span', null, h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, '利用規約'), 'と', h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'プライバシーポリシー'), 'に同意します')) : null,
+          err,
           h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, signup ? '登録用のメールを送る' : 'ログイン用のメールを送る'),
           h('p', { class: 'muted small', style: { margin: 0 } }, signup
             ? 'パスワードは不要です。届いたメールのボタンを押すと登録が完了します。'
             : 'パスワードは不要です。届いたメールのボタンを押すとログインできます。')),
+      h('p', { class: 'legal-links small' }, h('a', { href: '/terms', target: '_blank', rel: 'noopener' }, '利用規約'), h('a', { href: '/privacy', target: '_blank', rel: 'noopener' }, 'プライバシーポリシー'), h('a', { href: '/legal', target: '_blank', rel: 'noopener' }, '特定商取引法に基づく表記')),
       h('details', { class: 'login-staff' },
         h('summary', null, 'IDとパスワードでログイン（大会運営者・スコア管理者）'),
         passwordForm(onDone)));
@@ -655,7 +671,8 @@ function salesLoginView(root, onDone, conf) {
   };
   const send = async (err) => {
     try {
-      const r = await api('POST', '/api/auth/request', { email: st.email, name: st.name, mode: st.mode });
+      if (st.mode === 'signup' && !st.agree) throw new Error('利用規約とプライバシーポリシーへの同意にチェックを入れてください');
+      const r = await api('POST', '/api/auth/request', { email: st.email, name: st.name, mode: st.mode, agree: st.mode === 'signup' ? st.agree : undefined });
       try { localStorage.setItem('yc:email', st.email); } catch { /* 無視 */ }
       st.sent = true; st.debugLink = r.debugLink || '';
       draw();
