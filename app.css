@@ -2339,3 +2339,5 @@ body.v2 .hero { background-image: radial-gradient(90% 120% at 100% 0%, rgba(200,
 .plan-bar.p-ended strong { background: #b91c1c; }
 .plan-replace { text-align: left; }
 .plan-sel { min-height: 32px; font-size: 13px; padding: 0 8px; border-radius: 8px; }
+.plan-bar .spacer { flex: 1; }
+.plan-bar .plan-note { color: #b45309; font-weight: 700; }

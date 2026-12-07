@@ -282,3 +282,8 @@
 - 無料：大会1つ・1大会10チーム。有料：大会20・チームは通常の上限。両方とも1大会1カテゴリ。`PLANS`・`mustTournamentRoom`・`mustTeamRoom`（大会作成・コピー・復元・カテゴリ追加・チーム追加で確認、エラーは402）。
 - 無料の「次の大会」：コピーで `replaceSource:true` → 作成後に元の大会を削除（`deleteTournamentData`）。画面は確認のチェックが必要。
 - 全体管理者の「アカウント」画面で団体のプランを手動で切り替えられる（支払いの仕組みができるまで）。`/api/admin/me` の `plan` で一覧にプラン表示。
+
+## 販売用：有料プランの支払い（Stripe。大会運営専用の Stripe アカウント）
+- `/api/billing/checkout`（Checkout の URL。metadata.app=infinex-cup・uid）・`/api/billing/portal`（カスタマーポータル）・`/api/stripe/webhook`（署名確認・`stripe_events` で重複を除く・metadata.app が違う通知は無視）。
+- users に追加：stripe_customer_id・stripe_subscription_id・sub_status・period_end・cancel_at。契約が active/trialing/past_due なら plan=paid、canceled/unpaid/incomplete_expired なら plan=ended（閲覧のみ。/api/billing/ は使える）。
+- 設定：`STRIPE_SECRET_KEY`・`STRIPE_PRICE_ID`・`STRIPE_WEBHOOK_SECRET`。Webhook：https://cup.infinex.cloud/api/stripe/webhook（checkout.session.completed、customer.subscription.created/updated/deleted）。

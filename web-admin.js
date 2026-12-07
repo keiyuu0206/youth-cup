@@ -411,6 +411,18 @@ export async function admin(root, path, navigate) {
   ME = me.user;
   SALES = !!me.sales;
   PLAN = me.plan || null;
+  // 支払い画面から戻ったとき：反映（Stripe からの通知）を少し待つ
+  if (new URLSearchParams(location.search).get('billing') === 'done') {
+    history.replaceState(null, '', location.pathname);
+    if (PLAN && PLAN.key !== 'paid') {
+      toast('お申し込みありがとうございます。有料プランへの切り替えを確認しています…');
+      for (let i = 0; i < 8 && PLAN.key !== 'paid'; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        try { PLAN = (await api('GET', '/api/admin/me')).plan || PLAN; } catch { /* 次の回で */ }
+      }
+    }
+    toast(PLAN && PLAN.key === 'paid' ? '有料プランになりました。ありがとうございます！' : 'お支払いを受け付けました。反映まで数分かかることがあります。少したってから画面を開き直してください');
+  }
   window.__ycRole = ME.role;
   // スコア管理者は、結果の承認だけを行う専用画面へ
   OP_MODE = canOpMode() && store.get('admin:opMode', false) === true;
@@ -542,6 +554,16 @@ function adminHeader(title, navigate, back, status) {
 
 // 販売用：メールでログインする団体のアカウント（パスワードは持たない）
 let SALES = false;
+// 販売用：有料プランの申し込み（Stripe の支払い画面へ）と、契約・お支払いの画面
+async function goCheckout() {
+  const r = await run(() => api('POST', '/api/billing/checkout'));
+  if (r && r.url) location.href = r.url;
+}
+async function goPortal() {
+  const r = await run(() => api('POST', '/api/billing/portal'));
+  if (r && r.url) location.href = r.url;
+}
+const ymd = (iso) => (iso ? formatDate(String(iso).slice(0, 10)) : '');
 let PLAN = null; // 販売用：団体の料金プラン（{ key, label, tournaments, maxTournaments, maxTeams }）
 // 販売用は「1つの大会＝1カテゴリ」（全体管理者は対象外）
 const oneCategory = () => SALES && ME && ME.role !== 'super';
@@ -1093,8 +1115,10 @@ async function listView(root, navigate) {
             : `有料プランで作れる大会は${PLAN.maxTournaments}個までです。使い終わった大会を削除してから作成してください。`),
         !ended && PLAN.key === 'free' ? h('ul', { class: 'small', style: { margin: 0, paddingLeft: '1.2em' } },
           h('li', null, h('b', null, '今の大会をコピーして作る'), '：チームや設定を引き継げます。コピー後、元の大会は削除されます。'),
-          h('li', null, h('b', null, '今の大会を削除して新しく作る'), '：大会の画面の「設定」から削除できます。')) : null),
+          h('li', null, h('b', null, '今の大会を削除して新しく作る'), '：大会の画面の「設定」から削除できます。')) : null,
+        PLAN.key === 'free' && PLAN.billing ? h('p', { class: 'small', style: { margin: 0 } }, '有料プラン（月額1,000円）にすると、大会を20個まで作れて、チーム数の上限も増えます。') : null),
       actions: [{ label: '閉じる', kind: 'btn-ghost' },
+        PLAN.key !== 'paid' && PLAN.billing ? { label: ended ? '有料プランを再開' : '有料プランにする', kind: one && !ended ? 'btn' : 'btn-primary', onClick: () => { goCheckout(); } } : null,
         !ended && PLAN.key === 'free' && one ? { label: '今の大会をコピーして作る', kind: 'btn-primary', onClick: () => { setTimeout(() => openCopyDialog(one, navigate), 0); } } : null].filter(Boolean),
     });
   };
@@ -1156,7 +1180,12 @@ async function listView(root, navigate) {
       PLAN ? h('div', { class: `plan-bar p-${PLAN.key}` },
         h('strong', null, PLAN.label),
         PLAN.key === 'ended' ? h('span', null, '大会の閲覧だけできます')
-          : h('span', null, `大会 ${PLAN.tournaments} / ${PLAN.maxTournaments}`, h('i', null, '・'), PLAN.maxTeams ? `1大会 ${PLAN.maxTeams}チームまで` : 'チーム数は通常の上限まで', h('i', null, '・'), '1大会1カテゴリ')) : null,
+          : h('span', null, `大会 ${PLAN.tournaments} / ${PLAN.maxTournaments}`, h('i', null, '・'), PLAN.maxTeams ? `1大会 ${PLAN.maxTeams}チームまで` : 'チーム数は通常の上限まで', h('i', null, '・'), '1大会1カテゴリ'),
+        PLAN.key === 'paid' && PLAN.cancelAt ? h('span', { class: 'plan-note' }, `${ymd(PLAN.cancelAt)}で終了予定`) : null,
+        PLAN.key === 'paid' && PLAN.status === 'past_due' ? h('span', { class: 'plan-note' }, 'お支払いが確認できていません。カード情報をご確認ください') : null,
+        h('span', { class: 'spacer' }),
+        PLAN.key !== 'paid' && PLAN.billing ? h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: goCheckout }, PLAN.key === 'ended' ? '有料プランを再開（月額1,000円）' : '有料プランにする（月額1,000円）') : null,
+        PLAN.portal ? h('button', { class: 'btn btn-sm', type: 'button', onclick: goPortal }, '契約・お支払い') : null) : null,
       (isSuperUser() || isViewer()) && owners.length > 1 ? h('div', { class: 'chips', style: { marginTop: '8px' } },
         [['all', `すべて（${all.length}）`], ...owners.map(([k, l]) => [k, `${l}（${all.filter((t) => ownerKey(t) === k).length}）`])].map(([k, l]) =>
           h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(listFilter === k), onclick: () => { listFilter = k; listView(root, navigate); } }, l))) : null,

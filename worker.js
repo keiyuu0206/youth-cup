@@ -177,7 +177,10 @@ async function ensureSchema(db) {
   // スコア管理者：発行した管理者（parent_id）と担当する大会（scope：JSON。空ならすべて）
   await addCol('users', 'parent_id', 'TEXT');
   await addCol('users', 'scope', 'TEXT');
-  await addCol('users', 'plan', 'TEXT'); // 販売用の料金プラン（空＝無料、paid＝有料、ended＝契約終了で閲覧のみ）
+  await addCol('users', 'plan', 'TEXT');
+  // 販売用：Stripe の契約（月額）。解約予定日・期間の終わりは表示用
+  for (const col of ['stripe_customer_id', 'stripe_subscription_id', 'sub_status', 'period_end', 'cancel_at']) await addCol('users', col, 'TEXT');
+  await db.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, received_at TEXT NOT NULL)').run(); // 販売用の料金プラン（空＝無料、paid＝有料、ended＝契約終了で閲覧のみ）
   // 全体管理者の大会を地域管理者に共有（'all' = すべての地域管理者、["ユーザーID", ...] = 選んだ地域管理者）
   await addCol('tournaments', 'shared_with', 'TEXT');
   // 閲覧ページ向けの版：保護者に見える内容が変わったときだけ上げる（関係者の仮登録では上げない）
@@ -335,7 +338,9 @@ async function planSummary(env, db, user) {
   const k = planKey(env, user);
   if (!k || user.role !== 'region') return null;
   const n = (await db.prepare('SELECT COUNT(*) AS n FROM tournaments WHERE owner_id = ?').bind(user.id).first()).n;
-  return { key: k, label: PLANS[k].label, tournaments: n, maxTournaments: PLANS[k].tournaments, maxTeams: PLANS[k].teams };
+  const u = await db.prepare('SELECT stripe_customer_id, sub_status, period_end, cancel_at FROM users WHERE id = ?').bind(user.id).first();
+  return { key: k, label: PLANS[k].label, tournaments: n, maxTournaments: PLANS[k].tournaments, maxTeams: PLANS[k].teams,
+    billing: billingReady(env), portal: billingReady(env) && !!(u && u.stripe_customer_id), status: u ? u.sub_status : null, periodEnd: u ? u.period_end : null, cancelAt: u ? u.cancel_at : null };
 }
 // 運営管理者が使える管理者用の操作（忘れ物の登録・変更・削除）。大会の設定・組み合わせ・日程は変更できない
 const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/], ['PATCH', /^\/api\/admin\/lost\/[^/]+$/], ['DELETE', /^\/api\/admin\/lost\/[^/]+$/],
@@ -873,7 +878,7 @@ export default {
           }
         }
         // 販売用：契約が終了した団体（とその大会運営者・スコア管理者）は閲覧だけ。大会の削除はできる
-        if (user && req.method !== 'GET' && planKey(env, user) === 'ended' && !(req.method === 'DELETE' && /^\/api\/admin\/tournaments\/[^/]+$/.test(url.pathname))) {
+        if (user && req.method !== 'GET' && planKey(env, user) === 'ended' && !url.pathname.startsWith('/api/billing/') && !(req.method === 'DELETE' && /^\/api\/admin\/tournaments\/[^/]+$/.test(url.pathname))) {
           fail(402, ENDED_MSG, { code: 'plan_ended' });
         }
         return await r.handler({ req, env, db: env.DB, url, params, user });
@@ -914,6 +919,128 @@ route('POST', '/api/admin/login', async ({ req, env, db }) => {
   await clearRateLimit(db, `admin:${ip}`);
   await clearRateLimit(db, `adminid:${loginId}`);
   return json({ ok: true }, 200, { 'Set-Cookie': cookieValue });
+});
+
+// ---------- 販売用：有料プラン（Stripe の月額。申し込みは Checkout、解約・カード変更はカスタマーポータル） ----------
+// 大会運営専用の Stripe アカウントを使う。念のため、ほかのアプリの通知（metadata.app が違う）は処理しない
+const STRIPE_APP = 'infinex-cup';
+const billingReady = (env) => !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID);
+const SUB_ENDED = ['canceled', 'unpaid', 'incomplete_expired'];
+async function stripeApi(env, method, path, params) {
+  const q = params ? new URLSearchParams(params).toString() : '';
+  const r = await fetch(`https://api.stripe.com/v1${path}${method === 'GET' && q ? `?${q}` : ''}`, {
+    method, headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: method === 'POST' ? q : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    console.error('stripe', r.status, j && j.error ? `${j.error.type} ${j.error.code || ''} ${String(j.error.message || '').replace(/\b(sk|rk)_(test|live)_\w+/g, '$1_$2_***')}` : '');
+    fail(502, '支払いの画面を開けませんでした。時間をおいてもう一度お試しください');
+  }
+  return j;
+}
+const isoSec = (v) => (typeof v === 'number' && v > 0 ? new Date(v * 1000).toISOString() : null);
+// 契約の状態を団体のアカウントに反映する（有効・支払い遅延中は有料、終了したら閲覧のみ）
+async function applySubscription(db, uid, sub, deleted = false) {
+  const status = deleted ? 'canceled' : String(sub.status || 'active');
+  const periodEnd = isoSec(sub.current_period_end ?? (sub.items && sub.items.data && sub.items.data[0] ? sub.items.data[0].current_period_end : null));
+  const cancelAt = isoSec(sub.cancel_at) || (sub.cancel_at_period_end ? periodEnd : null);
+  const plan = SUB_ENDED.includes(status) ? 'ended' : ['active', 'trialing', 'past_due'].includes(status) ? 'paid' : null;
+  const u = await db.prepare('SELECT plan, stripe_subscription_id FROM users WHERE id = ?').bind(uid).first();
+  if (!u) return;
+  // 古い契約の終了の通知で、新しい契約を上書きしない
+  if (u.stripe_subscription_id && sub.id && u.stripe_subscription_id !== sub.id && SUB_ENDED.includes(status)) return;
+  await db.prepare('UPDATE users SET plan = ?, stripe_subscription_id = ?, sub_status = ?, period_end = ?, cancel_at = ?, updated_at = ? WHERE id = ?')
+    .bind(plan === null ? u.plan : plan, sub.id || u.stripe_subscription_id, status, periodEnd, SUB_ENDED.includes(status) ? null : cancelAt, now(), uid).run();
+}
+
+// 有料プランの申し込み：Stripe の支払い画面（Checkout）の URL を返す
+route('POST', '/api/billing/checkout', async ({ env, db, url, user }) => {
+  if (!isSales(env)) fail(404, 'APIが見つかりません');
+  if (user.role !== 'region') fail(403, '有料プランは、団体の管理者が申し込めます');
+  if (!billingReady(env)) fail(503, '有料プランの受付の準備中です。しばらくお待ちください');
+  const rl = await rateLimit(db, `checkout:${user.id}`, 10, 3600);
+  if (!rl.ok) fail(429, '操作の回数が上限に達しました。しばらくしてからお試しください');
+  const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first();
+  if (u.plan === 'paid' && !SUB_ENDED.includes(u.sub_status || '')) fail(409, 'すでに有料プランをご利用中です');
+  const params = {
+    mode: 'subscription',
+    'line_items[0][price]': env.STRIPE_PRICE_ID,
+    'line_items[0][quantity]': '1',
+    success_url: `${url.origin}/admin?billing=done`,
+    cancel_url: `${url.origin}/admin`,
+    locale: 'ja',
+    client_reference_id: u.id,
+    'metadata[app]': STRIPE_APP,
+    'metadata[uid]': u.id,
+    'subscription_data[metadata][app]': STRIPE_APP,
+    'subscription_data[metadata][uid]': u.id,
+  };
+  // 解約後の再開は同じ顧客で（支払いの履歴を1つにまとめる）
+  if (u.stripe_customer_id) params.customer = u.stripe_customer_id;
+  else if (EMAIL_RE.test(u.login_id)) params.customer_email = u.login_id;
+  const s = await stripeApi(env, 'POST', '/checkout/sessions', params);
+  return json({ url: s.url });
+}, 'admin');
+
+// 契約・お支払い（解約・カードの変更・領収書）：Stripe のカスタマーポータル
+route('POST', '/api/billing/portal', async ({ env, db, url, user }) => {
+  if (!isSales(env)) fail(404, 'APIが見つかりません');
+  if (user.role !== 'region') fail(403, '団体の管理者だけが使えます');
+  const u = await db.prepare('SELECT stripe_customer_id FROM users WHERE id = ?').bind(user.id).first();
+  if (!billingReady(env) || !u || !u.stripe_customer_id) fail(409, 'お支払いの記録がありません');
+  const s = await stripeApi(env, 'POST', '/billing_portal/sessions', { customer: u.stripe_customer_id, return_url: `${url.origin}/admin` });
+  return json({ url: s.url });
+}, 'admin');
+
+// Stripe からの通知（支払い完了・契約の変更・解約）
+async function verifyStripeSig(secret, payload, header) {
+  let t = '';
+  const v1 = [];
+  for (const part of String(header || '').split(',')) {
+    const [k, v] = part.split('=', 2);
+    if (k === 't') t = v;
+    if (k === 'v1' && v) v1.push(v);
+  }
+  if (!t || !v1.length || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${payload}`));
+  const hex = [...new Uint8Array(mac)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  for (const s of v1) if (await safeEqual(secret, s, hex)) return true;
+  return false;
+}
+route('POST', '/api/stripe/webhook', async ({ req, env, db }) => {
+  if (!isSales(env) || !env.STRIPE_WEBHOOK_SECRET) fail(503, 'not configured');
+  const payload = await req.text();
+  if (payload.length > 512000) fail(413, 'too large');
+  if (!(await verifyStripeSig(env.STRIPE_WEBHOOK_SECRET, payload, req.headers.get('Stripe-Signature')))) fail(400, 'bad signature');
+  const ev = JSON.parse(payload);
+  if (await db.prepare('SELECT 1 FROM stripe_events WHERE id = ?').bind(ev.id).first()) return json({ ok: true, duplicate: true });
+  const o = (ev.data && ev.data.object) || {};
+  const meta = o.metadata || {};
+  if (meta.app === STRIPE_APP) {
+    if (ev.type === 'checkout.session.completed' && o.mode === 'subscription') {
+      const uid = String(o.client_reference_id || meta.uid || '');
+      const customer = typeof o.customer === 'string' ? o.customer : o.customer && o.customer.id;
+      const subId = typeof o.subscription === 'string' ? o.subscription : o.subscription && o.subscription.id;
+      if (uid && customer && await db.prepare('SELECT id FROM users WHERE id = ?').bind(uid).first()) {
+        await db.prepare('UPDATE users SET stripe_customer_id = ?, stripe_subscription_id = ?, plan = ?, sub_status = ?, updated_at = ? WHERE id = ?')
+          .bind(customer, subId || null, 'paid', 'active', now(), uid).run();
+        if (subId && env.STRIPE_SECRET_KEY) {
+          try { await applySubscription(db, uid, await stripeApi(env, 'GET', `/subscriptions/${encodeURIComponent(subId)}`)); } catch { /* 後の契約の通知で直る */ }
+        }
+      }
+    } else if (ev.type && ev.type.startsWith('customer.subscription.')) {
+      const customer = typeof o.customer === 'string' ? o.customer : o.customer && o.customer.id;
+      const u = (meta.uid && await db.prepare('SELECT id FROM users WHERE id = ?').bind(meta.uid).first())
+        || (customer && await db.prepare('SELECT id FROM users WHERE stripe_customer_id = ?').bind(customer).first());
+      if (u) {
+        if (customer) await db.prepare('UPDATE users SET stripe_customer_id = COALESCE(stripe_customer_id, ?) WHERE id = ?').bind(customer, u.id).run();
+        await applySubscription(db, u.id, o, ev.type === 'customer.subscription.deleted');
+      }
+    }
+  }
+  await db.prepare('INSERT OR IGNORE INTO stripe_events (id, received_at) VALUES (?, ?)').bind(ev.id, now()).run();
+  return json({ ok: true });
 });
 
 // ---------- 販売用：メールのリンクでログイン・新規登録 ----------
