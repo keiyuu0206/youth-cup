@@ -395,8 +395,12 @@ const isOp = () => ME && (ME.role === 'operator' || OP_MODE); // 大会運営者
 export async function admin(root, path, navigate) {
   let me;
   try { me = await api('GET', '/api/admin/me'); } catch (e) { return mount(root, h('p', { class: 'empty' }, e.message)); }
+  // 販売用：メールのリンク（?login=…）から開いたとき
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('login')) return magicView(root, qs.get('login'), () => { history.replaceState(null, '', '/admin'); admin(root, '/admin', navigate); });
   if (!me.admin) return loginView(root, () => admin(root, path, navigate));
   ME = me.user;
+  SALES = !!me.sales;
   window.__ycRole = ME.role;
   // スコア管理者は、結果の承認だけを行う専用画面へ
   OP_MODE = canOpMode() && store.get('admin:opMode', false) === true;
@@ -521,10 +525,14 @@ function adminHeader(title, navigate, back, status) {
       isSuperUser() ? { label: '紹介ページの反応', onClick: openLpInterest } : null,
       isOp() ? { label: '使い方', href: MANUALS.scorer.href } : ME ? { label: 'マニュアル', onClick: openManuals } : null,
       isOp() ? { label: 'スマホ表示', onClick: () => { store.set('op:mobile', true); location.href = '/admin'; } } : null,
-      ME && ME.id !== 'root' ? { label: 'パスワード変更', onClick: changePassword } : null,
+      ME && ME.id !== 'root' && !emailUser() ? { label: 'パスワード変更', onClick: changePassword } : null,
       { label: 'ログアウト', onClick: async () => { await api('POST', '/api/admin/logout'); location.href = '/admin'; } },
-    ], ME ? `ログイン中：${OP_MODE ? '運営者モード・' : ''}${ME.role === 'super' ? '全体管理者' : ME.role === 'operator' ? '大会運営者' : ME.region || '地域管理者'}（${ME.id === 'root' ? ME.login_id : ME.name}）` : '')));
+    ], ME && emailUser() ? `ログイン中：${ME.name}（${ME.login_id}）` : ME ? `ログイン中：${OP_MODE ? '運営者モード・' : ''}${ME.role === 'super' ? '全体管理者' : ME.role === 'operator' ? '大会運営者' : ME.region || '地域管理者'}（${ME.id === 'root' ? ME.login_id : ME.name}）` : '')));
 }
+
+// 販売用：メールでログインする団体のアカウント（パスワードは持たない）
+let SALES = false;
+const emailUser = () => !!(SALES && ME && ME.role === 'region' && String(ME.login_id || '').includes('@'));
 
 function changePassword() {
   const f = { current: '', next: '', again: '' };
@@ -542,7 +550,115 @@ function changePassword() {
 
 // ---------- ログイン ----------
 
-function loginView(root, onDone) {
+// 販売用：メールのリンクを開いた画面。ボタンを押してログイン（メールソフトの先読みでリンクが使われないように）
+function magicView(root, token, onDone) {
+  const err = h('p', { class: 'notice error', hidden: true });
+  const btn = h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: async () => {
+    btn.disabled = true; btn.textContent = 'ログインしています…';
+    try {
+      const r = await api('POST', '/api/auth/verify', { token });
+      if (r.created) toast('登録が完了しました。ようこそ！');
+      onDone();
+    } catch (ex) {
+      err.hidden = false; err.textContent = ex.message;
+      btn.style.display = 'none'; again.style.display = '';
+    }
+  } }, 'ログインする');
+  const again = h('a', { class: 'btn btn-block', href: '/admin', style: { display: 'none' } }, 'ログイン画面へ');
+  mount(root,
+    h('header', { class: 'site-head' }, h('div', { class: 'wrap' }, h('h1', null, '大会運営'))),
+    h('div', { class: 'wrap stack', style: { marginTop: '32px', maxWidth: '420px' } },
+      h('p', { style: { margin: 0 } }, 'メールのリンクを確認しました。下のボタンを押すとログインします。'), err, btn, again));
+  btn.focus();
+}
+
+// 販売用：メールアドレスでログイン・新規登録
+function salesLoginView(root, onDone, conf) {
+  const qs = new URLSearchParams(location.search);
+  const st = { mode: qs.get('signup') && conf.signupOpen ? 'signup' : 'login', email: '', name: '', sent: false };
+  try { st.email = localStorage.getItem('yc:email') || ''; } catch { /* 無視 */ }
+  const box = h('div', { class: 'wrap stack', style: { marginTop: '24px', maxWidth: '420px' } });
+  let timer = null;
+  const draw = () => {
+    clearInterval(timer);
+    if (st.sent) {
+      let left = 60;
+      const resend = h('button', { class: 'btn', type: 'button', disabled: true, onclick: () => send() });
+      const tick = () => { resend.disabled = left > 0; resend.textContent = left > 0 ? `もう一度送る（${left}秒後）` : 'もう一度送る'; left -= 1; if (left < 0) clearInterval(timer); };
+      tick(); timer = setInterval(tick, 1000);
+      return mount(box, h('div', { class: 'mail-sent', role: 'status' },
+        h('div', { class: 'ms-icon', 'aria-hidden': 'true' }, '✓'),
+        h('b', { class: 'ms-title' }, 'メールを送りました'),
+        h('div', { class: 'ms-to' }, st.email),
+        h('p', { class: 'small', style: { margin: 0 } }, st.mode === 'signup' ? 'メールのボタンを押すと登録が完了し、ログインします。' : 'メールのボタンを押すとログインします。', ' リンクは30分間有効です。'),
+        h('p', { class: 'small muted', style: { margin: 0 } }, '数分たっても届かないときは、迷惑メールフォルダもご確認ください。'),
+        st.debugLink ? h('p', { class: 'small' }, h('a', { href: st.debugLink }, '（確認用）リンクを開く')) : null,
+        h('div', { class: 'ms-actions' }, resend, h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { st.sent = false; draw(); } }, 'アドレスを変更'))));
+    }
+    const err = h('p', { class: 'notice error', hidden: true });
+    const email = h('input', { type: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false', value: st.email, placeholder: 'example@mail.com', oninput: (e) => { st.email = e.target.value.trim(); } });
+    const name = h('input', { type: 'text', autocomplete: 'organization', value: st.name, placeholder: '例: さくらFC', oninput: (e) => { st.name = e.target.value.trim(); } });
+    const tab = (m, label) => h('button', { type: 'button', 'aria-pressed': String(st.mode === m), onclick: () => { st.mode = m; draw(); } }, label);
+    const signup = st.mode === 'signup';
+    mount(box,
+      h('div', { class: 'login-seg', role: 'group' }, tab('login', 'ログイン'), tab('signup', '新規登録')),
+      signup && !conf.signupOpen
+        ? h('p', { class: 'notice' }, '新規登録の受付は、まもなく始まります。もうしばらくお待ちください。')
+        : h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); send(err); } },
+          signup ? h('label', { class: 'field' }, h('span', null, '団体名（チーム名・クラブ名）'), name) : null,
+          h('label', { class: 'field' }, h('span', null, 'メールアドレス'), email), err,
+          h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, signup ? '登録用のメールを送る' : 'ログイン用のメールを送る'),
+          h('p', { class: 'muted small', style: { margin: 0 } }, signup
+            ? 'パスワードは不要です。届いたメールのボタンを押すと登録が完了します。'
+            : 'パスワードは不要です。届いたメールのボタンを押すとログインできます。')),
+      h('details', { class: 'login-staff' },
+        h('summary', null, 'IDとパスワードでログイン（大会運営者・スコア管理者）'),
+        passwordForm(onDone)));
+    (signup && !st.name ? name : email).focus?.();
+  };
+  const send = async (err) => {
+    try {
+      const r = await api('POST', '/api/auth/request', { email: st.email, name: st.name, mode: st.mode });
+      try { localStorage.setItem('yc:email', st.email); } catch { /* 無視 */ }
+      st.sent = true; st.debugLink = r.debugLink || '';
+      draw();
+    } catch (ex) {
+      if (err) { err.hidden = false; err.textContent = ex.message; } else toast(ex.message, true);
+    }
+  };
+  mount(root, h('header', { class: 'site-head' }, h('div', { class: 'wrap' }, h('h1', null, '大会運営'))), box);
+  draw();
+}
+
+async function loginView(root, onDone) {
+  let conf = {};
+  try { conf = await api('GET', '/api/auth/config'); } catch { /* 取れないときは従来の画面 */ }
+  if (conf.sales) return salesLoginView(root, onDone, conf);
+  passwordLoginView(root, onDone);
+}
+
+// IDとパスワードのログイン欄（販売用では大会運営者・スコア管理者・全体管理者が使う）
+function passwordForm(onDone) {
+  let last = '';
+  try { last = localStorage.getItem('yc:loginId') || ''; } catch { /* 使えない環境では記憶しない */ }
+  const id = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', value: last });
+  const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+  const err = h('p', { class: 'notice error', hidden: true });
+  return h('form', { class: 'stack', style: { marginTop: '12px' }, onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      await api('POST', '/api/admin/login', { login_id: id.value.trim(), password: pw.value });
+      try { localStorage.setItem('yc:loginId', id.value.trim()); } catch { /* 無視 */ }
+      onDone();
+    } catch (ex) { err.hidden = false; err.textContent = ex.message; }
+  } },
+  h('label', { class: 'field' }, h('span', null, 'ログインID'), id),
+  h('label', { class: 'field' }, h('span', null, 'パスワード'), pw), err,
+  h('button', { class: 'btn btn-block', type: 'submit' }, 'ログイン'),
+  h('p', { class: 'muted small', style: { margin: 0 } }, 'IDとパスワードは、大会の管理者から発行されます。'));
+}
+
+function passwordLoginView(root, onDone) {
   let last = '';
   try { last = localStorage.getItem('yc:loginId') || ''; } catch { /* 使えない環境では記憶しない */ }
   const id = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', value: last, placeholder: '例: shizuoka' });

@@ -203,6 +203,10 @@ async function ensureSchema(db) {
       db.prepare('CREATE INDEX IF NOT EXISTS idx_report_links_tournament ON report_links(tournament_id)'),
     ]);
   }
+  // 販売用：メールのリンクでログイン（追加のみ）
+  if (!tables.includes('login_tokens')) {
+    await db.prepare('CREATE TABLE IF NOT EXISTS login_tokens (hash TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL, used_at INTEGER, created_at TEXT NOT NULL)').run();
+  }
   // 紹介ページ（/lp/）の「使ってみたい」（匿名。追加のみ）
   if (!tables.includes('lp_interest')) {
     await db.prepare('CREATE TABLE IF NOT EXISTS lp_interest (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, scene TEXT)').run();
@@ -868,11 +872,124 @@ route('POST', '/api/admin/login', async ({ req, env, db }) => {
   return json({ ok: true }, 200, { 'Set-Cookie': cookieValue });
 });
 
+// ---------- 販売用：メールのリンクでログイン・新規登録 ----------
+// 販売用（EDITION=sales）だけで使う。パスワードは持たず、メールに届くリンクを押すとログインできる
+// 受付開始は SIGNUP_OPEN=1。それまでは新規登録を受け付けない（登録済みのアカウントのログインはできる）
+const isSales = (env) => env.EDITION === 'sales';
+const signupOpen = (env) => env.SIGNUP_OPEN === '1' || env.SIGNUP_OPEN === 'true';
+const mailReady = (env) => !!(env.RESEND_API_KEY && env.MAIL_FROM);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const LINK_TTL = 30 * 60; // ログイン用リンクの有効期限（30分）
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function sendMail(env, to, subject, lines, link, linkLabel) {
+  if (env.MAIL_DEBUG === '1') { console.log('MAIL', to, subject, link || ''); return; } // 確認用（ローカル）
+  const text = [...lines, ...(link ? ['', `${linkLabel}：`, link] : []), '', '―――', 'INFINEX 大会運営', 'このメールに心当たりがない場合は、何もせずに削除してください。'].join('\n');
+  const html = `<div style="font-family:sans-serif;line-height:1.7;color:#111;max-width:520px">${lines.map((l) => `<p style="margin:0 0 10px">${escHtml(l)}</p>`).join('')}`
+    + (link ? `<p style="margin:20px 0"><a href="${escHtml(link)}" style="display:inline-block;background:#0B0D0C;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold">${escHtml(linkLabel)}</a></p><p style="font-size:12px;color:#666;word-break:break-all">ボタンが押せないときは、次のURLを開いてください。<br>${escHtml(link)}</p>` : '')
+    + '<p style="font-size:12px;color:#666;margin-top:24px">INFINEX 大会運営<br>このメールに心当たりがない場合は、何もせずに削除してください。</p></div>';
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text, html }),
+  });
+  if (!r.ok) {
+    console.error('mail', r.status, await r.text().catch(() => ''));
+    fail(502, 'メールを送れませんでした。時間をおいてもう一度お試しください');
+  }
+}
+const salesOrgUser = (db, email) => db.prepare("SELECT * FROM users WHERE login_id = ? AND role = 'region'").bind(email).first();
+
+route('GET', '/api/auth/config', async ({ env }) => json({ sales: isSales(env), signupOpen: isSales(env) && signupOpen(env), mailReady: mailReady(env) }));
+
+// ログイン・新規登録のリンクをメールで送る。登録の有無が外から分からないよう、結果はいつも同じ
+route('POST', '/api/auth/request', async ({ req, env, db, url }) => {
+  if (!isSales(env)) fail(404, 'APIが見つかりません');
+  if (!mailReady(env) && env.MAIL_DEBUG !== '1') fail(503, 'メール送信の設定が完了していません。しばらくしてからお試しください');
+  const b = await body(req);
+  const email = clip(b.email, 120).toLowerCase();
+  if (!EMAIL_RE.test(email)) fail(400, 'メールアドレスを正しく入力してください');
+  const signup = b.mode === 'signup';
+  const orgName = clip(b.name, 60);
+  if (signup && !signupOpen(env)) fail(403, '新規登録の受付はまだ始まっていません');
+  if (signup && !orgName) fail(400, '団体名を入力してください');
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  for (const [key, max] of [[`mail:${ip}`, 10], [`mailto:${email}`, 3]]) {
+    const rl = await rateLimit(db, key, max);
+    if (!rl.ok) fail(429, `送信の回数が上限に達しました。${Math.ceil(rl.retryAfter / 60)}分後にもう一度お試しください`);
+  }
+  const u = await salesOrgUser(db, email);
+  const base = `${url.origin}/admin`;
+  if (!u && !signup) {
+    // 未登録のアドレスでログインしようとしたとき：登録の案内だけを送る
+    await sendMail(env, email, '【INFINEX 大会運営】ログインのご案内', [
+      'ログインのお手続きがありましたが、このメールアドレスはまだ登録されていません。',
+      signupOpen(env) ? '新規登録は、ログイン画面の「新規登録」から行えます。' : '新規登録の受付開始まで、もうしばらくお待ちください。',
+    ], signupOpen(env) ? `${base}?signup=1` : '', '新規登録の画面を開く');
+    return json({ ok: true });
+  }
+  if (u && !u.active) {
+    await sendMail(env, email, '【INFINEX 大会運営】ログインのご案内', ['このアカウントは現在停止されています。お問い合わせください。'], '', '');
+    return json({ ok: true });
+  }
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  const token = b64url(raw);
+  const kind = u ? 'login' : 'signup';
+  if (Math.random() < 0.05) await db.prepare('DELETE FROM login_tokens WHERE expires_at < ?').bind(Math.floor(Date.now() / 1000) - 86400).run();
+  await db.prepare('INSERT INTO login_tokens (hash, email, kind, name, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(await sha256hex(token), email, kind, kind === 'signup' ? orgName : null, Math.floor(Date.now() / 1000) + LINK_TTL, now()).run();
+  const link = `${base}?login=${token}`;
+  if (kind === 'signup') {
+    await sendMail(env, email, '【INFINEX 大会運営】新規登録の確認', [
+      `${orgName} 様`, 'INFINEX 大会運営へのお申し込みありがとうございます。',
+      '下のボタンを押すと登録が完了し、そのままログインします（30分以内に1回だけ使えます）。',
+    ], link, '登録を完了してログイン');
+  } else {
+    await sendMail(env, email, '【INFINEX 大会運営】ログイン用のリンク', [
+      `${u.name} 様`, '下のボタンを押すとログインします（30分以内に1回だけ使えます）。',
+    ], link, 'ログインする');
+  }
+  return json(env.MAIL_DEBUG === '1' ? { ok: true, debugLink: link } : { ok: true });
+});
+
+// メールのリンクを開いた画面から送られる。リンクの先読み（メールソフトの安全確認）で使われてしまわないよう、画面のボタン（POST）で受け付ける
+route('POST', '/api/auth/verify', async ({ req, env, db }) => {
+  if (!isSales(env)) fail(404, 'APIが見つかりません');
+  const b = await body(req);
+  const token = clip(b.token, 100);
+  const ng = () => fail(400, 'リンクの有効期限が切れているか、すでに使われています。もう一度メールを送ってください');
+  if (!token) ng();
+  const hash = await sha256hex(token);
+  const nowSec = Math.floor(Date.now() / 1000);
+  // 使用済みにできたときだけ進む（同時に2回押されても1回だけ）
+  const r = await db.prepare('UPDATE login_tokens SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at >= ?').bind(nowSec, hash, nowSec).run();
+  if (!r.meta || !r.meta.changes) ng();
+  const t = await db.prepare('SELECT * FROM login_tokens WHERE hash = ?').bind(hash).first();
+  let u = await salesOrgUser(db, t.email);
+  let created = false;
+  if (!u) {
+    if (t.kind !== 'signup') ng();
+    if (!signupOpen(env)) fail(403, '新規登録の受付はまだ始まっていません');
+    const other = await db.prepare('SELECT id FROM users WHERE login_id = ?').bind(t.email).first();
+    if (other) fail(409, 'このメールアドレスは別のアカウントで使われています。お問い合わせください');
+    // パスワードは使わない（ログインはメールのリンクだけ）。列を埋めるため、だれにも分からない値を入れておく
+    const hp = await hashPassword(b64url(crypto.getRandomValues(new Uint8Array(24))));
+    const id = crypto.randomUUID();
+    await db.prepare("INSERT INTO users (id, login_id, name, region, role, pass_hash, pass_salt, iterations, active, session_ver, created_at, updated_at) VALUES (?, ?, ?, NULL, 'region', ?, ?, ?, 1, 1, ?, ?)")
+      .bind(id, t.email, t.name || t.email, hp.hash, hp.salt, hp.iterations, now(), now()).run();
+    u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    created = true;
+  }
+  if (!u.active) fail(403, 'このアカウントは現在停止されています');
+  await db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(now(), u.id).run();
+  return json({ ok: true, created }, 200, { 'Set-Cookie': await issueAdmin(env, u.id, u.session_ver) });
+});
+
 route('POST', '/api/admin/logout', async () => json({ ok: true }, 200, { 'Set-Cookie': cookie('adm', '', 0) }));
 
 route('GET', '/api/admin/me', async ({ req, env, db }) => {
   const user = await currentUser(req, env, db);
-  return json({ admin: !!user, user });
+  return json({ admin: !!user, user, sales: isSales(env) });
 });
 
 // 自分のパスワードを変更（地域管理者）

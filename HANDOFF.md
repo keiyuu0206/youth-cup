@@ -269,3 +269,9 @@
 - `wrangler.sales.jsonc`：販売用（infinex.cloud のアカウント）の設定。Worker名 `infinex-cup`、D1 `infinex-cup-db`、独自ドメイン cup.infinex.cloud、`EDITION=sales`。
 - 販売用の Workers Builds はデプロイコマンドを `npx wrangler deploy -c wrangler.sales.jsonc` にする。INFINITY用（wrangler.jsonc）はそのまま。
 - まっさらなデータベースのときだけ、初回アクセスで schema.sql の表を自動で作る（既存DBでは何もしない）。schema.sql は Text として同梱。
+
+## 販売用：メールのリンクでログイン・新規登録（EDITION=sales のときだけ）
+- `/api/auth/config`・`/api/auth/request`（メール送信、登録の有無は外から分からない）・`/api/auth/verify`（画面のボタンでPOST。リンクは30分・1回だけ、ハッシュで保存）。表 `login_tokens`（追加のみ）。
+- 新規登録すると `users` に role='region'、login_id=メールアドレス、name=団体名で作る（パスワードは使わない）。団体ごとの範囲は既存の地域管理者の仕組み（owner_id）。
+- 必要な設定（販売用のCloudflare）：`RESEND_API_KEY`、`MAIL_FROM`（例：INFINEX 大会運営 <noreply@infinex.cloud>）、受付開始は `SIGNUP_OPEN=1`。ローカル確認は `--var MAIL_DEBUG:1`（送らずに画面にリンクを出す）。
+- 大会運営者・スコア管理者・全体管理者は、ログイン画面下の「IDとパスワードでログイン」から。

@@ -165,3 +165,5 @@ CREATE TABLE receipt_counters (k TEXT PRIMARY KEY, last INTEGER NOT NULL);
 CREATE TABLE lp_interest (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, scene TEXT);
 CREATE TABLE team_swaps (id TEXT PRIMARY KEY, team_id TEXT NOT NULL, tournament_id TEXT NOT NULL, created_at TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL, by_user TEXT, undone_at TEXT);
 CREATE INDEX idx_team_swaps_t ON team_swaps(tournament_id);
+-- 販売用：メールのリンクでログイン・新規登録（リンクはハッシュで保存）
+CREATE TABLE login_tokens (hash TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL, used_at INTEGER, created_at TEXT NOT NULL);
