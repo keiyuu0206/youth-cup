@@ -2351,3 +2351,8 @@ div.field > span { display: block; font-size: 0.8rem; font-weight: 700; margin-b
 .agree-check { align-items: flex-start; font-size: 14px; }
 .agree-check a, .legal-links a { color: inherit; text-decoration: underline; }
 .legal-links { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-2); margin: 4px 0 0; }
+/* 自チームの欄：長いチーム名でも［変更］［解除］がはみ出さないように、名前の側を縮めて折り返す */
+.myteam-head > div { min-width: 0; flex: 1 1 auto; }
+.myteam-head > .spacer { display: none; }
+.myteam-head strong { display: block; overflow-wrap: anywhere; }
+body.v2 .myteam-head strong { padding-right: 0; }

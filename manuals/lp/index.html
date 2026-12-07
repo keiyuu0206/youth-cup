@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0A0C0B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/lp/lp.css?v=2">
+<link rel="stylesheet" href="/lp/lp.css?v=3">
 </head>
 <body>
 <a class="skip" href="#main">本文へ移動</a>
@@ -27,7 +27,7 @@
       <span>INFINEX</span>
     </a>
     <nav class="nav-links" aria-label="ページ内のリンク">
-      <a href="#why">特長</a><a href="#how">使い方</a><a href="#matchday">当日</a><a href="#fee">参加費</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a>
+      <a href="#auto">自動作成</a><a href="#why">特長</a><a href="#how">使い方</a><a href="#matchday">当日</a><a href="#fee">参加費</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a>
     </nav>
     <a class="nav-login only-open" href="/admin">ログイン</a>
     <a class="btn btn-primary btn-sm only-soon" href="#want">使ってみたい</a>
@@ -43,7 +43,7 @@
     <div class="hero-copy reveal">
       <p class="eyebrow">少年サッカー大会の運営アプリ</p>
       <h1><span class="nw">大会の準備も、</span><span class="nw">当日の速報も。</span><br><em class="nw">スマホひとつで。</em></h1>
-      <p class="lead">組み分け・日程づくり、大会要項、当日の結果の発信、参加費と領収書まで。INFINEXなら、少年サッカー大会の運営をひとつのアプリでスピーディーに進められます。保護者はアプリ不要、URLやQRを開くだけです。</p>
+      <p class="lead">参加チームと試合のルールを登録するだけで、組合せ・日程表・大会要項ができあがり、PDFですぐ配れます。当日は本部が入れた結果が、保護者のスマホにすぐ届きます。保護者はアプリ不要、URLやQRを開くだけです。</p>
       <p class="soon-pill only-soon"><span class="dot" aria-hidden="true"></span>COMING SOON ・ 新規導入の受付準備中</p>
       <p class="soon-pill only-open"><span class="dot" aria-hidden="true"></span>無料プランで、今すぐ始められます</p>
       <div class="cta-row">
@@ -53,21 +53,21 @@
       </div>
       <ul class="checks">
         <li>保護者はアプリ・登録不要</li>
-        <li>参加チームはコピペで登録</li>
+        <li>組合せ・要項は自動で作成</li>
         <li>最大12面・4日間の大会に対応</li>
         <li>参加費・領収書もまとめて</li>
       </ul>
     </div>
     <div class="hero-visual reveal">
-      <div class="duo" data-sync>
+      <div class="duo hero-duo">
         <figure class="phone-wrap">
-          <div class="phone"><video data-src="/lp/m/hero_score.mp4" poster="/lp/m/hero_score.webp" muted playsinline loop preload="none" aria-label="本部のスマホで点数を入れて確定する様子"></video></div>
-          <figcaption><b>本部</b>が点数を入れると</figcaption>
+          <div class="phone"><img src="/lp/m/hero_score.webp" alt="本部のスマホで、試合の点数を入れて確定する画面" width="600" height="1298" fetchpriority="high"></div>
+          <figcaption><b>本部</b>が結果を入れると</figcaption>
         </figure>
         <div class="duo-arrow" aria-hidden="true"><span></span></div>
         <figure class="phone-wrap phone-late">
-          <div class="phone"><video data-src="/lp/m/hero_parent.mp4" poster="/lp/m/hero_parent.webp" muted playsinline loop preload="none" aria-label="保護者のスマホのトーナメント表に結果が反映される様子"></video></div>
-          <figcaption><b>保護者</b>のスマホに、すぐ反映</figcaption>
+          <div class="phone"><img src="/lp/m/hero_parent.webp" alt="保護者のスマホの順位表。リーグ戦の結果がすぐ反映される" width="600" height="1298" fetchpriority="high"></div>
+          <figcaption><b>保護者</b>の順位表に、すぐ反映</figcaption>
         </figure>
       </div>
     </div>
@@ -80,6 +80,36 @@
   <div class="scene reveal"><b>複数カテゴリの同日開催</b><span>U8〜U12をまとめて運営</span></div>
   <div class="scene reveal"><b>2日間・4日間の大会</b><span>予選リーグから決勝まで</span></div>
   <div class="scene reveal"><b>クラブ主催のフェスティバル</b><span>少人数の本部でも回せる</span></div>
+</section>
+
+<!-- 自動で作る -->
+<section class="block auto-sec" id="auto">
+  <div class="wrap">
+    <div class="sec-title reveal"><p class="eyebrow">AUTO SETUP</p><h2><span class="nw">チームと</span><span class="nw">レギュレーションを</span><span class="nw">登録するだけ。</span><br><span class="nw">要項も組合せも、</span><span class="nw">自動で。</span></h2><p>これまで手作業で何日もかけていた大会要項・組合せ表・日程表づくり。INFINEXなら、登録した内容から自動で作られ、PDFですぐに配れます。</p></div>
+    <div class="auto reveal">
+      <div class="auto-in">
+        <div class="auto-step"><span class="num">1</span><b>参加チームを貼り付け</b><p>Excelや申込みメールの一覧をそのまま。一度登録したチームはロゴも自動で入ります。</p></div>
+        <div class="auto-step"><span class="num">2</span><b>レギュレーションを選ぶ</b><p>試合時間・コート数・組の数・決勝の形式・順位の決め方。前回の設定も使い回せます。</p></div>
+        <div class="auto-time"><span>手作業で何日も</span><i aria-hidden="true"></i><b>登録して数分</b></div>
+      </div>
+      <div class="auto-arrow" aria-hidden="true"><span></span></div>
+      <div class="auto-out">
+        <p class="auto-out-h">自動でできあがるもの</p>
+        <div class="auto-grid">
+          <figure><img src="/lp/m/pdf_schedule.webp" alt="組合せ・日程表のPDF" loading="lazy" width="640" height="906"><figcaption>組合せ・日程表</figcaption></figure>
+          <figure><img src="/lp/m/pdf_outline.webp" alt="大会要項のPDF" loading="lazy" width="640" height="906"><figcaption>大会要項</figcaption></figure>
+          <figure><img src="/lp/m/pdf_star.webp" alt="星取表・順位のPDF" loading="lazy" width="640" height="906"><figcaption>星取表・順位</figcaption></figure>
+          <figure class="land"><img src="/lp/m/pdf_bracket.webp" alt="トーナメント表のPDF" loading="lazy" width="900" height="636"><figcaption>トーナメント表</figcaption></figure>
+        </div>
+        <ul class="auto-list">
+          <li>同じクラブ・同じ県が同じ組にならない<b>組み分け</b></li>
+          <li>連戦を避けた<b>時刻とコートの割り振り</b></li>
+          <li>競技日程・順位の決め方を書き込んだ<b>大会要項</b></li>
+          <li>配布用・掲示用の<b>PDF</b>、閲覧ページの<b>URL・QR</b></li>
+        </ul>
+      </div>
+    </div>
+  </div>
 </section>
 
 <!-- これまでとの違い -->
@@ -139,7 +169,7 @@
         <p>試合ごとの報告リンクをLINEで送るだけ。審判がスマホで点数を送ると「仮登録」になり、本部が承認して結果になります。</p>
       </article>
       <article class="card reveal">
-        <div class="card-media phone-sm"><video data-src="/lp/m/hero_score.mp4" poster="/lp/m/hero_score.webp" muted playsinline loop preload="none" aria-label="スマホでの点数の入力"></video></div>
+        <div class="card-media phone-sm"><img src="/lp/m/hero_score.webp" alt="スマホでの点数の入力" loading="lazy" width="600" height="1298"></div>
         <h3>スマホで点数を入力</h3>
         <p>次に入力する試合が一番上に。大きな＋・−ボタンで、屋外でも押し間違えにくく。確定したら同じコートの次の試合へ。</p>
       </article>
@@ -184,8 +214,8 @@
     <div class="split reveal">
       <div class="duo solo">
         <figure class="phone-wrap">
-          <div class="phone"><video data-src="/lp/m/tour.mp4" poster="/lp/m/tour.webp" muted playsinline loop preload="none" aria-label="保護者の画面で自チームを選び、順位表とトーナメント表を見る様子"></video></div>
-          <figcaption>自チームを選ぶ → 順位表 → トーナメント</figcaption>
+          <div class="phone"><img src="/lp/m/parent_my.webp" alt="保護者の画面。自チームを選ぶと、そのチームの試合と結果がまとまって表示される" loading="lazy" width="600" height="1298"></div>
+          <figcaption>自チームを選ぶと、<b>試合と結果がまとまる</b></figcaption>
         </figure>
       </div>
       <ul class="points">
@@ -379,7 +409,7 @@
   </div>
 </footer>
 
-<script src="/lp/lp.js?v=2" defer></script>
+<script src="/lp/lp.js?v=3" defer></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cb88c92bde144208abee00ffb4f96acf"}'></script>
 </body>
 </html>
