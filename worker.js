@@ -333,6 +333,7 @@ function mustTeamRoom(env, user, current, adding) {
   }
 }
 // 販売用は「1つの大会＝1カテゴリ」
+const STAFF_LIMIT = { operator: 5, scorer: 10 }; // 販売用：団体ごとに発行できる大会運営者・スコア管理者の数
 const CAT_MSG = '1つの大会に作れるカテゴリ（学年）は1つです。別のカテゴリは、別の大会として作成してください';
 async function planSummary(env, db, user) {
   const k = planKey(env, user);
@@ -1212,6 +1213,12 @@ route('POST', '/api/admin/scorers', async ({ req, env, db, user }) => {
   if (await db.prepare('SELECT id FROM users WHERE login_id = ?').bind(loginId).first()) fail(409, 'このログインIDはすでに使われています');
   const name = clip(b.name, 60);
   if (!name) fail(400, '名前を入力してください');
+  // 販売用：1つの団体で発行できる数（大会運営者5人・スコア管理者10人）
+  const role = b.role === 'operator' ? 'operator' : 'scorer';
+  if (planKey(env, user)) {
+    const n = (await db.prepare('SELECT COUNT(*) AS n FROM users WHERE parent_id = ? AND role = ?').bind(user.id, role).first()).n;
+    if (n >= STAFF_LIMIT[role]) fail(402, `${role === 'operator' ? '大会運営者' : 'スコア管理者'}は、1つの団体で${STAFF_LIMIT[role]}人まで発行できます。使わなくなったアカウントを削除してから発行してください`, { code: 'plan_limit', what: role });
+  }
   const scope = await checkScope(db, user, b.tournament_ids);
   const h = await hashPassword(checkPassword(b.password));
   const id = uid();

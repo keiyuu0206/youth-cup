@@ -911,6 +911,8 @@ async function scorersView(root, navigate) {
         h('div', { class: 'row' }, h('h2', { style: { margin: 0 } }, '大会運営者・スコア管理者'), h('span', { class: 'spacer' }),
           h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => edit(null) }, '＋ 大会運営者・スコア管理者を発行')),
         h('p', { class: 'muted small' }, '大会当日に本部の方へ渡すアカウントです。スマートフォンで、試合結果の登録などができます。'),
+        // 販売用：団体ごとに発行できる数（停止中のアカウントも数に入る）
+        SALES && !isSuperUser() ? h('p', { class: 'small staff-count' }, `発行数：大会運営者 ${scorers.filter((x) => x.role === 'operator').length} / 5人・スコア管理者 ${scorers.filter((x) => x.role !== 'operator').length} / 10人（停止中も数に入ります）`) : null,
         h('ul', { class: 'muted small', style: { margin: '0 0 10px', paddingLeft: '1.2em' } },
           h('li', null, h('b', null, 'スコア管理者：'), ROLE_DESC.scorer),
           h('li', null, h('b', null, '大会運営者：'), ROLE_DESC.operator)),
