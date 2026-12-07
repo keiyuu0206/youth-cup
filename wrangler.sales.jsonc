@@ -12,7 +12,7 @@
       "binding": "DB",
       "database_name": "infinex-cup-db",
       // 販売用アカウントで作った D1 の ID
-      "database_id": "SALES_D1_ID"
+      "database_id": "f25d2f6e-e560-465c-92aa-a1946ffd07fd"
     }
   ],
   "assets": { "directory": "./manuals" },
