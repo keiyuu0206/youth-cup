@@ -322,3 +322,9 @@
 - 形（SIZES）に reel（1080×1920）を追加。ラベルは「投稿（縦 4:5）／投稿（正方形 1:1）／ストーリー／リール」（SNS_SIZE_OPTS）。
 - safeArea(size)：ストーリーは上下230px、リールは上250・下400pxを空ける。順位表・トーナメント表・最終結果も reel では下を400px空ける（lift）。
 - drawLogoPoster は u=W/1080 で拡大縮小し、全サイズ対応。保存データは変えていない（o.size / o.bg は画面の中だけ）。
+
+## スマートフォンの運営画面に「運営」タブ（2026-12-08）
+- web-ops.js を新設：時間の調整（openRetime）・棄権（openWithdraw）・TMの相手（openTmOpponent）・warningsList を web-admin.js から移した。管理画面は薄い呼び出しだけ。worker.js の配信一覧に /web-ops.js を追加。
+- web-score.js：大会運営者（運営者モードを含む）に「運営」タブ。開くときに /api/admin/tournaments/:id（運営者も読める）を読んで、管理画面と同じダイアログを開く。棄権したチームのTM切り替え・TMの相手の登録もここから。
+- 順位タブの「全試合が終わったチーム」の棄権の判定を cat.withdrawn_teams から取るように修正（運営画面の大会データには settings.withdrawn が無かった）。
+- 棄権の取り消しは［時間の調整］の［直前の調整を元に戻す］（棄権も履歴に入る）。ダイアログの説明文もそう直した。

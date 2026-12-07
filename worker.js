@@ -21,6 +21,7 @@ import WEB_SCORE from './web-score.js';
 import WEB_TEAMMASTER from './web-teammaster.js';
 import WEB_REPORT from './web-report.js';
 import WEB_FEE from './web-fee.js';
+import WEB_OPS from './web-ops.js';
 import SCHEMA_SQL from './schema.sql';
 import { normKey, normPref, splitPref, stripSuffix } from './teamnorm.js';
 import { normalizeConfig, matchLength, matchLengthFor, courtName, dayOf, dayConfig, slotTimes, toHHMM as hhmm } from './time.js';
@@ -773,6 +774,7 @@ const STATIC = {
   '/web-teammaster.js': [WEB_TEAMMASTER, JS],
   '/web-report.js': [WEB_REPORT, JS],
   '/web-fee.js': [WEB_FEE, JS],
+  '/web-ops.js': [WEB_OPS, JS],
 };
 // 外部のスクリプトや埋め込みを許さない（画面はすべて自前のファイルで動く）
 const CSP = [

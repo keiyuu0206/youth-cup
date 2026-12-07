@@ -2398,3 +2398,8 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .rep-line { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .rep-line img, .rep-line-noimg { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: #06C755; }
 .rep-pic { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: -4px; margin-right: 4px; }
+/* スマートフォンの運営画面：棄権したチーム・TMの相手の行 */
+.sc-op-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.sc-op-row:first-of-type { border-top: 0; }
+.sc-op-row > span { min-width: 0; line-height: 1.4; }
+.sc-op-row .btn { flex: none; }

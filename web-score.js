@@ -3,9 +3,10 @@
 //  大会運営者　：スコアの登録・修正（確定済みの修正・取り消しを含む）、SNS画像の出力、忘れ物の登録
 import { api } from './web-api.js';
 import { openReportLink } from './web-report.js';
+import { openRetime, openWithdraw, openTmOpponent } from './web-ops.js';
 import { openMatchPoster, openResultPoster, openStandingsPoster, openLogoPoster, openBracketPoster } from './web-poster.js';
 import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
-import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, absMin, crest, refBadge, setRefereeMode, isRankLeague, dayDate, matchLengthFor, standingsView, bracketView, finishedTeamsView } from './web-views.js';
+import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, absMin, crest, refBadge, setRefereeMode, isRankLeague, dayDate, matchLengthFor, standingsView, bracketView, finishedTeamsView, tmSide } from './web-views.js';
 
 const STATUS = { published: '公開中', live: '開催中', finished: '終了' };
 
@@ -103,6 +104,7 @@ export async function scoreApp(root, me) {
       })) : null,
       h('div', { class: 'sc-tabs', role: 'tablist' },
         [pendN ? ['pending', `承認待ち（${pendN}）`] : null, ['all', '試合'],
+          isOp ? ['ops', '運営'] : null,
           ['standings', '順位'],
           isOp && t.mode !== 'simple' ? ['fees', '参加費'] : null,
           isOp && t.mode !== 'simple' ? ['lost', '忘れ物', (t.lost || []).length] : null, isOp && t.mode !== 'simple' ? ['sns', 'SNS'] : null].filter(Boolean).map(([k, l, n]) =>
@@ -110,6 +112,7 @@ export async function scoreApp(root, me) {
       !cat ? h('p', { class: 'empty' }, 'カテゴリがありません')
         : st.tab === 'pending' && pendN ? pendingView(t, cat)
           : st.tab === 'standings' ? rankTab(t, cat)
+          : st.tab === 'ops' && isOp ? opsView(t, cat)
           : st.tab === 'fees' && isOp && t.mode !== 'simple' ? feeTab(t) : st.tab === 'lost' && isOp && t.mode !== 'simple' ? lostView(t) : st.tab === 'sns' && isOp && t.mode !== 'simple' ? snsView(t, cat) : allView(t, cat),
       h('p', { class: 'sc-foot muted small' }, pendAll ? `この大会の承認待ち：全${pendAll}件` : '最新の情報は、右下の「更新」を押すと表示されます'),
       refreshButton(async () => { const r = await refresh(); return r === 'quiet' ? true : r; })));
@@ -240,7 +243,7 @@ export async function scoreApp(root, me) {
 
   // 順位：全試合が終わったチーム（閉会前の確認用）・順位表・トーナメント表（保護者の画面と同じ表示）
   function rankTab(t, cat) {
-    const v = finishedTeamsView(cat, ((t.settings || {}).withdrawn || {})[cat.id] || []);
+    const v = finishedTeamsView(cat, cat.withdrawn_teams || ((t.settings || {}).withdrawn || {})[cat.id] || []);
     const ctx = { tournament: t, myTeam: null };
     const seg = st.rankView || (cat.config.format === 'knockout' ? 'bracket' : 'standings');
     const both = cat.config.format === 'league_knockout';
@@ -249,6 +252,49 @@ export async function scoreApp(root, me) {
       both ? h('div', { class: 'chips' }, [['standings', '順位表'], ['bracket', 'トーナメント']].map(([k, l]) =>
         h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(seg === k), onclick: () => { st.rankView = k; draw(); } }, l))) : null,
       h('div', { class: 'sc-view' }, seg === 'bracket' && cat.config.format !== 'league' ? bracketView(cat, ctx) : standingsView(cat, ctx)));
+  }
+
+  // 運営（大会運営者）：当日の時間の調整・棄権の登録・TMの相手。管理画面と同じ画面（web-ops.js）を開く
+  const afterOps = async () => { st.rev = null; if (await load()) draw(); };
+  // 管理画面と同じ形の大会のデータ（日程の細かい設定を含む）を読み込んでから開く
+  async function withAdminData(t, cat, fn) {
+    const a = await run(() => api('GET', `/api/admin/tournaments/${t.id}`));
+    if (!a) return;
+    const ac = a.categories.find((c) => c.id === cat.id);
+    if (!ac) { toast('カテゴリが見つかりません', true); return; }
+    fn(a.tournament, ac, a.categories);
+  }
+  function opsView(t, cat) {
+    const cache = cacheOf(cat);
+    const wd = cat.withdrawn_teams || [];
+    const tmTeams = cat.tm_teams || [];
+    const tmMatches = cat.matches.filter((m) => tmSide(m, cat))
+      .sort((a, b) => absMin(cat.config, a) - absMin(cat.config, b) || a.court - b.court);
+    const nm = (m, side) => sideInfo(m, side, cat, cache).text;
+    return h('div', { class: 'stack' },
+      h('button', { class: 'btn btn-primary btn-block sc-ok', type: 'button', onclick: () => withAdminData(t, cat, (at, ac) => openRetime(at, ac, afterOps)) }, '時間の調整（遅れ・雨天）'),
+      h('p', { class: 'muted small', style: { margin: 0 } }, 'まとめてずらす／選んだ試合だけずらす／試合時間を変えて組み直す、ができます。直前の調整を元に戻すのもここからです。'),
+      h('button', { class: 'btn btn-danger btn-block sc-ok', type: 'button', onclick: () => withAdminData(t, cat, (at, ac) => openWithdraw(at, ac, afterOps)) }, '棄権・キャンセルを登録'),
+      h('p', { class: 'muted small', style: { margin: 0 } }, '当日のキャンセルやリタイアの連絡を受けたら、ここから登録します。そのチームの残りの試合が、相手の不戦勝になります。'),
+      wd.length ? h('section', { class: 'panel' },
+        h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, '棄権したチーム'),
+        wd.map((id) => {
+          const x = cache.teams[id]; if (!x) return null;
+          const on = tmTeams.includes(id);
+          return h('div', { class: 'sc-op-row' }, h('span', null, x.name, h('small', { class: 'muted' }, on ? '（空いた試合はTM）' : '')),
+            h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => {
+              if (await run(() => api('POST', `/api/admin/categories/${cat.id}/tm`, { teamId: id, on: !on }), on ? 'TMの表示をやめました' : 'トレーニングマッチとして表示します')) await afterOps();
+            } }, on ? 'TMをやめる' : 'TMにする'));
+        })) : null,
+      tmMatches.length ? h('section', { class: 'panel' },
+        h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'トレーニングマッチ（TM）の相手'),
+        tmMatches.map((m) => {
+          const real = tmSide(m, cat) === 'home' ? 'away' : 'home';
+          const opp = (cat.tm_opp || {})[m.id];
+          return h('div', { class: 'sc-op-row' },
+            h('span', null, h('small', { class: 'muted' }, when(t, cat, m)), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
+            h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openTmOpponent(st.data.categories, cat, m, nm(m, real), opp, afterOps) }, opp ? '相手を変更' : '相手を登録'));
+        })) : null);
   }
 
   // SNS画像（大会運営者）：試合結果・結果一覧の画像を出力する
