@@ -1,7 +1,7 @@
 // 当日の運営の操作（管理画面とスマートフォンの運営画面で共通）
 //  時間の調整・元に戻す／棄権・キャンセル／トレーニングマッチ（TM）の相手
 import { api } from './web-api.js';
-import { h, mount, modal, confirmDialog, toast, run, toHHMM, fromHHMM } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, run, toHHMM, fromHHMM, copyText, lineShareUrl } from './web-ui.js';
 import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel } from './web-views.js';
 
 export function warningsList(ws) {
@@ -175,3 +175,59 @@ export async function openWithdraw(t, cat, reload) {
   form();
 }
 
+
+// ===== 審判用リンク（LINEで結果報告） =====
+// 大会ごとのリンクを1本グループLINEに貼る。開いた人はLINEでログインして自チームを選び、自チームの試合の結果を送る。
+// 本部の許可あり（既定）のときは、ここで「許可」した人だけが送れる。canSetApproval：許可の有無を変えられる（大会の管理者）
+export function teamReportPanel(t, { canSetApproval = false, readonly = false, onChange = null } = {}) {
+  const box = h('div', { class: 'stack small' }, h('p', { class: 'muted', style: { margin: 0 } }, '読み込んでいます…'));
+  let d = null;
+  const post = async (b, msg) => { const r = await run(() => api('POST', `/api/admin/tournaments/${t.id}/team-report`, b), msg); if (r) { d = r; draw(); onChange && onChange(); } };
+  const act = async (m, action, msg) => { if (await run(() => api('POST', `/api/admin/team-reporters/${m.id}`, { action }), msg)) { await load(); onChange && onChange(); } };
+  const load = async () => { try { d = await api('GET', `/api/admin/tournaments/${t.id}/team-report`); draw(); } catch (e) { mount(box, h('p', { class: 'muted' }, e.message)); } };
+  const lineText = () => [`【${t.name}】試合結果の報告のお願い`, '試合が終わったら、下のリンクから自チームの試合の点数を送ってください。',
+    d.approval ? '初めて開いたときは、自チームを選んでください（本部が許可すると送れるようになります）。' : '初めて開いたときは、自チームを選んでください。', d.url].join('\n');
+  const mem = (m) => h('div', { class: 'tr-mem' },
+    m.line_picture ? h('img', { src: m.line_picture, alt: '', width: 34, height: 34 }) : h('span', { class: 'tr-noimg', 'aria-hidden': 'true' }),
+    h('div', null, h('b', null, m.line_name || '（名前なし）'), h('br'), h('span', { class: 'muted' }, `${m.team_name || '（チームなし）'}${m.used_count ? `・報告${m.used_count}回` : ''}`)),
+    readonly ? null : h('div', { class: 'row' },
+      m.status === 'pending' ? [h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => act(m, 'ok', '許可しました') }, '許可'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => act(m, 'denied', '断りました') }, '断る')]
+      : m.status === 'denied' ? [h('button', { class: 'btn btn-sm', type: 'button', onclick: () => act(m, 'ok', '許可しました') }, '許可'),
+        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => act(m, 'remove', '削除しました') }, '削除')]
+      : h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
+        if (await confirmDialog('報告できないようにします', `${m.line_name || 'この人'}は、もう一度チームを選んで${d.approval ? '本部の許可を受ける' : '登録する'}まで、結果を送れなくなります。`, '取り消す', true)) act(m, 'remove', '取り消しました');
+      } }, '取り消す')));
+  function draw() {
+    if (!d.line) return mount(box, h('p', { class: 'muted', style: { margin: 0 } }, 'LINE（LIFF）の設定がされていないため使えません。'));
+    if (!d.on) {
+      return mount(box,
+        h('p', { style: { margin: 0 } }, 'リンクを1本グループLINEに貼ると、審判・コーチがLINEから自チームの試合の結果を送れます。届いた結果は「承認待ち」に入ります。'),
+        readonly ? null : h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => post({ on: true }, '審判用リンクを作りました') }, '審判用リンクを作る'));
+    }
+    const pend = d.members.filter((m) => m.status === 'pending');
+    const ok = d.members.filter((m) => m.status === 'ok');
+    const ng = d.members.filter((m) => m.status === 'denied');
+    mount(box,
+      h('div', { class: 'rep-link-url' }, d.url),
+      readonly ? null : h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px' } },
+        h('a', { class: 'btn btn-sm btn-line', href: lineShareUrl(lineText()), target: '_blank', rel: 'noopener' }, 'LINEで送る'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => copyText(lineText()) }, '案内文をコピー'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => copyText(d.url) }, 'URLだけコピー')),
+      canSetApproval && !readonly ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: d.approval, onchange: (e) => post({ approval: e.target.checked }, e.target.checked ? '本部が許可した人だけ送れるようにしました' : 'リンクを開いた人は誰でも送れるようにしました') }),
+        h('span', null, '本部が許可した人だけ送れるようにする（おすすめ）'))
+        : h('p', { class: 'muted', style: { margin: 0 } }, d.approval ? '本部が許可した人だけが送れます。' : 'リンクを開いた人は、許可なしで送れます。'),
+      d.approval ? h('div', null, h('strong', null, `許可を待っている人（${pend.length}）`), pend.length ? pend.map(mem) : h('p', { class: 'muted', style: { margin: '4px 0 0' } }, 'いません')) : null,
+      h('div', null, h('strong', null, `報告できる人（${ok.length}）`), ok.length ? ok.map(mem) : h('p', { class: 'muted', style: { margin: '4px 0 0' } }, 'まだいません')),
+      ng.length ? h('div', null, h('strong', null, `断った人（${ng.length}）`), ng.map(mem)) : null,
+      readonly ? null : h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px' } },
+        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
+          if (await confirmDialog('新しいリンクにします', '今のリンクは使えなくなります。新しいリンクをグループLINEに貼り直してください。登録した人はそのまま使えます。', '新しいリンクにする', true)) post({ reissue: true }, '新しいリンクにしました');
+        } }, '新しいリンクにする'),
+        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
+          if (await confirmDialog('審判用リンクを止めます', 'リンクから結果を送れなくなります。もう一度作ると、新しいリンクになります。', '止める', true)) post({ on: false }, '審判用リンクを止めました');
+        } }, 'リンクを止める')));
+  }
+  load();
+  return box;
+}

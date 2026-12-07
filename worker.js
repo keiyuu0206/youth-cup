@@ -214,6 +214,14 @@ async function ensureSchema(db) {
       db.prepare('CREATE INDEX IF NOT EXISTS idx_report_links_tournament ON report_links(tournament_id)'),
     ]);
   }
+  // 審判用リンク（LINEで報告）で登録した人（追加のみ）
+  if (!tables.includes('team_reporters')) {
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS team_reporters (id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL, line_sub TEXT NOT NULL, line_name TEXT, line_picture TEXT,
+        team_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT, decided_by TEXT, used_count INTEGER NOT NULL DEFAULT 0, used_at TEXT)`),
+      db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_team_reporters_t_sub ON team_reporters(tournament_id, line_sub)'),
+    ]);
+  }
   // 販売用：メールのリンクでログイン（追加のみ）
   if (!tables.includes('login_tokens')) {
     await db.prepare('CREATE TABLE IF NOT EXISTS login_tokens (hash TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL, used_at INTEGER, created_at TEXT NOT NULL)').run();
@@ -359,6 +367,8 @@ const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/], ['
   ['POST', /^\/api\/admin\/categories\/[^/]+\/(retime|retime\/undo|delay|move|renumber|withdraw|tm)$/], ['POST', /^\/api\/admin\/matches\/[^/]+\/(flip|tm-opponent)$/],
   // 試合ごとの結果報告のリンク（発行・一覧・取り消し）
   ['POST', /^\/api\/admin\/matches\/[^/]+\/report-link$/],
+  // 審判用リンク（LINEで報告）：リンクの表示・発行、参加した人の許可（本部の許可の有無は管理者だけ。ルートの中で止める）
+  ['GET', /^\/api\/admin\/tournaments\/[^/]+\/team-report$/], ['POST', /^\/api\/admin\/tournaments\/[^/]+\/team-report$/], ['POST', /^\/api\/admin\/team-reporters\/[^/]+$/],
   // 参加費・領収書（受領の登録・領収書の発行・取消・再発行）。金額の既定・発行元の設定は管理者だけ
   ['GET', /^\/api\/admin\/tournaments\/[^/]+\/fees$/], ['PATCH', /^\/api\/admin\/tournaments\/[^/]+\/fees\/[^/]+$/],
   ['POST', /^\/api\/admin\/tournaments\/[^/]+\/receipts$/], ['POST', /^\/api\/admin\/receipts\/[^/]+\/(void|reissue)$/], ['GET', /^\/api\/admin\/tournaments\/[^/]+\/report-links$/], ['POST', /^\/api\/admin\/report-links\/[^/]+\/revoke$/],
@@ -1460,6 +1470,9 @@ route('GET', '/api/score/tournaments/:id', async ({ db, params, user, url }) => 
     const byId = Object.fromEntries(pics.map((r) => [r.id, r.reported_pic]));
     for (const c of payload.categories) for (const m of c.matches) if (byId[m.id]) m.reported_pic = byId[m.id];
   }
+  // 審判用リンク：本部の許可を待っている人の数（運営タブに出す）
+  const trc = teamReportCfg(t);
+  if (trc && trc.token && trApproval(trc)) payload.trPending = (await db.prepare("SELECT COUNT(*) AS n FROM team_reporters WHERE tournament_id = ? AND status = 'pending'").bind(t.id).first()).n;
   return json(payload);
 }, 'score');
 
@@ -1705,7 +1718,9 @@ route('PATCH', '/api/admin/tournaments/:id', async ({ req, db, params, user }) =
   let settings = readSettings(t);
   if (b.settings && typeof b.settings === 'object') {
     const keepSlug = settings.publicSlug;
+    const keepTR = settings.teamReport; // 審判用リンクは専用の操作でだけ変える
     settings = { ...settings, ...b.settings };
+    if (keepTR) settings.teamReport = keepTR; else delete settings.teamReport;
     // 一般公開用のID：サーバーで決める（画面からは変えられない）。一度決めたら変えない
     settings.publicSlug = keepSlug;
     if (b.settings.publicListing !== undefined) settings.publicListing = b.settings.publicListing === true;
@@ -1781,6 +1796,7 @@ async function deleteTournamentData(db, t) {
   stmts.push(db.prepare('DELETE FROM sponsors WHERE tournament_id = ?').bind(t.id));
   stmts.push(db.prepare('DELETE FROM lost_items WHERE tournament_id = ?').bind(t.id));
   stmts.push(db.prepare('DELETE FROM report_links WHERE tournament_id = ?').bind(t.id));
+  stmts.push(db.prepare('DELETE FROM team_reporters WHERE tournament_id = ?').bind(t.id));
   // 参加費の記録は消すが、発行した領収書の控え（receipts）は会計の記録として残す
   stmts.push(db.prepare('DELETE FROM fees WHERE tournament_id = ?').bind(t.id));
   stmts.push(db.prepare('DELETE FROM fee_settings WHERE tournament_id = ?').bind(t.id));
@@ -3606,6 +3622,8 @@ route('GET', '/api/report/:rid', async ({ env, db, params }) => {
 // LINEのIDトークンを、LINEに問い合わせて確かめる（名前・アイコンを手で書き換えて送ってもはじかれる）
 async function verifyLineToken(env, idToken) {
   if (!env.LIFF_ID || !idToken || String(idToken).length > 4000) return null;
+  // 手元での確認用（本番では LINE_DEBUG を設定しない）："debug:<番号>:<名前>"
+  if (env.LINE_DEBUG === '1' && String(idToken).startsWith('debug:')) { const [, sub, name] = String(idToken).split(':'); return { sub: `dbg${sub}`, name: name || 'テスト', picture: null }; }
   try {
     const r = await fetch('https://api.line.me/oauth2/v2.1/verify', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -3642,6 +3660,198 @@ route('POST', '/api/report/:rid', async ({ req, env, db, params }) => {
   await bump(db, t.id, false); // 仮登録は保護者には見えない
   return json({ ok: true });
 });
+
+// ---------- LINEで審判・コーチが結果を報告（大会ごとの「審判用リンク」） ----------
+// 本部が大会ごとのリンクを1本グループLINEに貼る。開いた人はLINEでログインして自チームを選ぶ。
+// 「本部の許可あり」（既定）の大会では、本部が許可した人だけが報告できる。報告できるのは自チームの試合（審判を担当する試合を含む）だけ。
+// 届いた結果は「仮登録」になり、本部が承認して初めて結果になる（試合ごとの報告リンクと同じ）
+const teamReportCfg = (t) => { const s = readSettings(t).teamReport; return s && typeof s === 'object' ? s : null; };
+const trApproval = (cfg) => !cfg || cfg.approval !== false; // 既定は「本部の許可あり」
+const trUrl = (env, url, token) => (env.LIFF_ID ? `https://liff.line.me/${env.LIFF_ID}/team/${token}` : `${url.origin}/rep/team/${token}`);
+
+async function teamReportCtx(db, token) {
+  if (!REPORT_ID.test(token)) fail(404, 'このリンクは使えません');
+  const t = await db.prepare("SELECT * FROM tournaments WHERE settings LIKE ?").bind(`%"token":"${token}"%`).first();
+  const cfg = t ? teamReportCfg(t) : null;
+  if (!t || !cfg || cfg.token !== token) fail(404, 'このリンクは使えません。本部に新しいリンクを確認してください');
+  let closed = null;
+  if (t.status === 'finished') closed = '大会は終了しました。';
+  else if (t.status === 'draft') closed = '大会はまだ公開されていません。';
+  return { t, cfg, closed };
+}
+// LINEで本人を確かめる（トークンが無い・確かめられないときは止める）
+async function trLine(env, b) {
+  const line = await verifyLineToken(env, b && b.idToken);
+  if (!line) fail(401, 'LINEで確認できませんでした。LINEのトークからリンクを開き直してください');
+  return line;
+}
+const trMember = (db, t, sub) => db.prepare('SELECT * FROM team_reporters WHERE tournament_id = ? AND line_sub = ?').bind(t.id, sub).first();
+
+// 審判の割り振り（web-views.js の refereePlan と同じ計算。データベースには持たない）
+function refereePlanServer(matches, mode) {
+  if (!['one', 'halves', 'left'].includes(mode)) return {};
+  const list = matches.filter((m) => m.home_team_id && m.away_team_id)
+    .sort((a, b) => a.slot - b.slot || a.court - b.court || String(a.code || a.id).localeCompare(String(b.code || b.id)));
+  const duty = {}, played = {}, plan = {};
+  if (mode === 'left') { for (const m of list) plan[m.id] = { home: '審' }; return plan; }
+  let flip = false;
+  for (const m of list) {
+    const hId = m.home_team_id, aId = m.away_team_id;
+    const defH = (duty[hId] || 0) - (played[hId] || 0) / 2;
+    const defA = (duty[aId] || 0) - (played[aId] || 0) / 2;
+    let side;
+    if (defH < defA) side = 'home'; else if (defA < defH) side = 'away'; else { flip = !flip; side = flip ? 'home' : 'away'; }
+    duty[side === 'home' ? hId : aId] = (duty[side === 'home' ? hId : aId] || 0) + 1;
+    played[hId] = (played[hId] || 0) + 1; played[aId] = (played[aId] || 0) + 1;
+    plan[m.id] = mode === 'one' ? { [side]: '審' } : { [side]: '前審', [side === 'home' ? 'away' : 'home']: '後審' };
+  }
+  return plan;
+}
+
+// リンクを開いた人に見せる大会の情報（チームの一覧）
+route('GET', '/api/team-report/:tok', async ({ env, db, params }) => {
+  const { t, cfg, closed } = await teamReportCtx(db, params.tok);
+  const cats = (await db.prepare('SELECT id, name FROM categories WHERE tournament_id = ? ORDER BY sort, created_at').bind(t.id).all()).results;
+  const teams = (await db.prepare('SELECT id, category_id, name, group_label FROM teams WHERE category_id IN (SELECT id FROM categories WHERE tournament_id = ?) ORDER BY name').bind(t.id).all()).results;
+  return json({ tournament: { name: t.name }, approval: trApproval(cfg), closed, liffId: env.LIFF_ID || null,
+    categories: cats.map((c) => ({ id: c.id, name: c.name, teams: teams.filter((x) => x.category_id === c.id).map((x) => ({ id: x.id, name: x.name, group: x.group_label || '' })) })) });
+});
+
+// 自分（LINEのアカウント）の登録の状態と、報告できる試合
+route('POST', '/api/team-report/:tok/me', async ({ env, db, params, req }) => {
+  const { t, cfg, closed } = await teamReportCtx(db, params.tok);
+  const line = await trLine(env, await body(req));
+  const mem = await trMember(db, t, line.sub);
+  const me = { name: line.name, picture: line.picture };
+  if (!mem) return json({ me, member: null });
+  // 名前・アイコンは開くたびに新しくする
+  if (mem.line_name !== line.name || mem.line_picture !== line.picture) await db.prepare('UPDATE team_reporters SET line_name = ?, line_picture = ? WHERE id = ?').bind(line.name, line.picture, mem.id).run();
+  const team = await db.prepare('SELECT id, name, category_id FROM teams WHERE id = ?').bind(mem.team_id).first();
+  const status = mem.status === 'ok' || (mem.status === 'pending' && !trApproval(cfg)) ? 'ok' : mem.status;
+  const out = { me, member: { status, team: team ? { id: team.id, name: team.name } : null } };
+  if (status !== 'ok' || !team || closed) return json(out);
+  const c = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(team.category_id).first();
+  c.config = normalizeConfig(JSON.parse(c.config));
+  const all = (await db.prepare('SELECT * FROM matches WHERE category_id = ?').bind(c.id).all()).results.map(parseMatch);
+  const plan = refereePlanServer(all, (readSettings(t).referee || {}).mode);
+  const names = Object.fromEntries((await db.prepare('SELECT id, name FROM teams WHERE category_id = ?').bind(c.id).all()).results.map((x) => [x.id, x.name]));
+  const mine = all.filter((m) => m.home_team_id === team.id || m.away_team_id === team.id)
+    .sort((a, b) => a.slot - b.slot || a.court - b.court);
+  out.category = c.name;
+  out.matches = mine.map((m) => {
+    const side = m.home_team_id === team.id ? 'home' : 'away';
+    return { id: m.id, label: m.label, court: courtName(c.config, m.court), start: hhmm(m.start_min), day: (c.config.dayCount || 1) > 1 ? dayOf(c.config, m.slot) + 1 : null,
+      home: names[m.home_team_id] || '未定', away: names[m.away_team_id] || '未定', ready: !!(m.home_team_id && m.away_team_id),
+      pk: m.stage === 'knockout' && !isLeagueLike(m), status: m.status, ref: (plan[m.id] || {})[side] || '',
+      score: m.status === 'confirmed' || m.status === 'provisional' ? { home: m.home_score, away: m.away_score, home_pk: m.home_pk, away_pk: m.away_pk } : null };
+  });
+  return json(out);
+});
+
+// 自チームを選んで登録する（許可ありの大会では「許可待ち」になる）
+route('POST', '/api/team-report/:tok/join', async ({ env, db, params, req }) => {
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const rl = await rateLimit(db, `trjoin:${params.tok}:${ip}`, 20);
+  if (!rl.ok) fail(429, '操作の回数が多すぎます。しばらくしてからもう一度お試しください');
+  const { t, cfg, closed } = await teamReportCtx(db, params.tok);
+  if (closed) fail(409, closed);
+  const b = await body(req);
+  const line = await trLine(env, b);
+  const team = await db.prepare('SELECT tm.id FROM teams tm JOIN categories c ON c.id = tm.category_id WHERE tm.id = ? AND c.tournament_id = ?').bind(String(b.teamId || ''), t.id).first();
+  if (!team) fail(400, 'チームを選んでください');
+  const mem = await trMember(db, t, line.sub);
+  const status = trApproval(cfg) ? 'pending' : 'ok';
+  if (mem) {
+    if (mem.status === 'denied') fail(403, '本部が報告を許可していません。本部に確認してください');
+    if (mem.team_id === team.id) return json({ ok: true });
+    await db.prepare('UPDATE team_reporters SET team_id = ?, status = ?, line_name = ?, line_picture = ?, created_at = ?, decided_at = NULL, decided_by = NULL WHERE id = ?')
+      .bind(team.id, status, line.name, line.picture, now(), mem.id).run();
+  } else {
+    const n = (await db.prepare('SELECT COUNT(*) AS n FROM team_reporters WHERE tournament_id = ?').bind(t.id).first()).n;
+    if (n >= 500) fail(409, '登録できる人数の上限です。本部に連絡してください');
+    await db.prepare('INSERT INTO team_reporters (id, tournament_id, line_sub, line_name, line_picture, team_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), t.id, line.sub, line.name, line.picture, team.id, status, now()).run();
+  }
+  await bump(db, t.id, false); // 本部の画面に「参加の希望」を出す
+  return json({ ok: true });
+});
+
+// 結果を送る（自チームの試合だけ）
+route('POST', '/api/team-report/:tok/report', async ({ env, db, params, req }) => {
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const rl = await rateLimit(db, `trrep:${params.tok}:${ip}`, 30);
+  if (!rl.ok) fail(429, '送信の回数が多すぎます。しばらくしてからもう一度お試しください');
+  const { t, cfg, closed } = await teamReportCtx(db, params.tok);
+  if (closed) fail(409, closed);
+  const b = await body(req);
+  const line = await trLine(env, b);
+  const mem = await trMember(db, t, line.sub);
+  const ok = mem && (mem.status === 'ok' || (mem.status === 'pending' && !trApproval(cfg)));
+  if (!ok) fail(403, mem && mem.status === 'pending' ? '本部の許可を待っています。許可されると送れるようになります' : '本部が報告を許可していません');
+  const mRow = await db.prepare('SELECT m.* FROM matches m JOIN categories c ON c.id = m.category_id WHERE m.id = ? AND c.tournament_id = ?').bind(String(b.matchId || ''), t.id).first();
+  if (!mRow) fail(404, '試合が見つかりません');
+  const m = parseMatch(mRow);
+  if (m.home_team_id !== mem.team_id && m.away_team_id !== mem.team_id) fail(403, '自チームの試合だけ報告できます');
+  if (!m.home_team_id || !m.away_team_id) fail(409, '対戦チームが決まっていません');
+  if (m.status === 'confirmed') fail(409, 'この試合の結果は、本部で確定しました。');
+  const c = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(m.category_id).first();
+  c.config = normalizeConfig(JSON.parse(c.config));
+  const s = validateScore(m, { ...b, forfeit: null }, c.config);
+  if (s.home > 99 || s.away > 99) fail(400, '得点を確認してください');
+  requirePkIfNeeded(m, s);
+  const team = await db.prepare('SELECT name FROM teams WHERE id = ?').bind(mem.team_id).first();
+  const who = `${line.name}（LINE${team ? `・${clip(team.name, 30)}` : ''}）`;
+  const r = await db.prepare(`UPDATE matches SET home_score = ?, away_score = ?, home_pk = ?, away_pk = ?, forfeit = NULL, status = 'provisional',
+    updated_by = ?, updated_at = ?, reported_pic = ?, version = version + 1 WHERE id = ? AND status != 'confirmed'`)
+    .bind(s.home, s.away, s.hpk, s.apk, `報告：${who}`, now(), line.picture, m.id).run();
+  if (!r.meta.changes) fail(409, 'この試合の結果は、本部で確定しました。');
+  await db.prepare('UPDATE team_reporters SET used_count = used_count + 1, used_at = ? WHERE id = ?').bind(now(), mem.id).run();
+  await bump(db, t.id, false); // 仮登録は保護者には見えない
+  return json({ ok: true });
+});
+
+// 本部：審判用リンクの発行・設定と、参加した人の一覧
+async function trAdminView(env, db, url, t) {
+  const cfg = teamReportCfg(t);
+  const rows = (await db.prepare(`SELECT r.id, r.line_name, r.line_picture, r.team_id, r.status, r.created_at, r.used_count, tm.name AS team_name
+    FROM team_reporters r LEFT JOIN teams tm ON tm.id = r.team_id WHERE r.tournament_id = ? ORDER BY r.created_at DESC`).bind(t.id).all()).results;
+  const approval = trApproval(cfg);
+  return { on: !!(cfg && cfg.token), url: cfg && cfg.token ? trUrl(env, url, cfg.token) : null, approval, line: !!env.LIFF_ID,
+    members: rows.map((r) => ({ ...r, status: r.status === 'pending' && !approval ? 'ok' : r.status })) };
+}
+route('GET', '/api/admin/tournaments/:id/team-report', async ({ env, db, params, user, url }) => {
+  const t = await getTournament(db, params.id, user);
+  return json(await trAdminView(env, db, url, t));
+}, 'admin');
+// on：リンクを作る／止める。reissue：新しいリンクにする（前のリンクは使えなくなる）。approval：本部の許可の有無（大会の管理者だけ）
+route('POST', '/api/admin/tournaments/:id/team-report', async ({ env, db, params, user, url, req }) => {
+  const t = await getTournament(db, params.id, user);
+  const b = await body(req);
+  const settings = readSettings(t);
+  const cfg = { ...(teamReportCfg(t) || {}) };
+  if (b.approval !== undefined) {
+    if (user.role === 'operator' || user.role === 'scorer') fail(403, '本部の許可の有無は、大会の管理者が設定します');
+    cfg.approval = b.approval !== false;
+  }
+  if (b.on === true && !cfg.token) cfg.token = randomSlug(24);
+  if (b.on === false) delete cfg.token;
+  if (b.reissue) cfg.token = randomSlug(24);
+  await db.prepare('UPDATE tournaments SET settings = ? WHERE id = ?').bind(JSON.stringify({ ...settings, teamReport: cfg }), t.id).run();
+  const t2 = await db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(t.id).first();
+  return json(await trAdminView(env, db, url, t2));
+}, 'admin');
+// 参加した人の許可・断る・取り消し（取り消すと、もう一度チームを選び直すところから）
+route('POST', '/api/admin/team-reporters/:rid', async ({ db, params, user, req }) => {
+  const r = await db.prepare('SELECT * FROM team_reporters WHERE id = ?').bind(params.rid).first();
+  if (!r) fail(404, '見つかりません');
+  const t = await getTournament(db, r.tournament_id, user);
+  const b = await body(req);
+  if (b.action === 'remove') await db.prepare('DELETE FROM team_reporters WHERE id = ?').bind(r.id).run();
+  else if (b.action === 'ok' || b.action === 'denied') await db.prepare('UPDATE team_reporters SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?').bind(b.action, now(), user.name || user.login_id || '本部', r.id).run();
+  else fail(400, '操作が正しくありません');
+  await bump(db, t.id, false);
+  return json({ ok: true });
+}, 'admin');
 
 // ---------- 関係者 ----------
 

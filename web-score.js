@@ -3,7 +3,7 @@
 //  大会運営者　：スコアの登録・修正（確定済みの修正・取り消しを含む）、SNS画像の出力、忘れ物の登録
 import { api } from './web-api.js';
 import { openReportLink } from './web-report.js';
-import { openRetime, openWithdraw, openTmOpponent } from './web-ops.js';
+import { openRetime, openWithdraw, openTmOpponent, teamReportPanel } from './web-ops.js';
 import { openMatchPoster, openResultPoster, openStandingsPoster, openLogoPoster, openBracketPoster } from './web-poster.js';
 import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
 import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, absMin, crest, refBadge, setRefereeMode, isRankLeague, dayDate, matchLengthFor, standingsView, bracketView, finishedTeamsView, tmSide } from './web-views.js';
@@ -104,7 +104,7 @@ export async function scoreApp(root, me) {
       })) : null,
       h('div', { class: 'sc-tabs', role: 'tablist' },
         [pendN ? ['pending', `承認待ち（${pendN}）`] : null, ['all', '試合'],
-          isOp ? ['ops', '運営'] : null,
+          isOp ? ['ops', st.data.trPending ? `運営（${st.data.trPending}）` : '運営'] : null,
           ['standings', '順位'],
           isOp && t.mode !== 'simple' ? ['fees', '参加費'] : null,
           isOp && t.mode !== 'simple' ? ['lost', '忘れ物', (t.lost || []).length] : null, isOp && t.mode !== 'simple' ? ['sns', 'SNS'] : null].filter(Boolean).map(([k, l, n]) =>
@@ -271,7 +271,11 @@ export async function scoreApp(root, me) {
     const tmMatches = cat.matches.filter((m) => tmSide(m, cat))
       .sort((a, b) => absMin(cat.config, a) - absMin(cat.config, b) || a.court - b.court);
     const nm = (m, side) => sideInfo(m, side, cat, cache).text;
+    const tr = t.status === 'draft' ? null : h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, '審判用リンク（LINEで結果報告）'),
+      teamReportPanel(t, { canSetApproval: false, onChange: async () => { st.rev = null; if (await load()) draw(); } }));
+    const pendTop = !!st.data.trPending;
     return h('div', { class: 'stack' },
+      pendTop ? tr : null,
       h('button', { class: 'btn btn-primary btn-block sc-ok', type: 'button', onclick: () => withAdminData(t, cat, (at, ac) => openRetime(at, ac, afterOps)) }, '時間の調整（遅れ・雨天）'),
       h('p', { class: 'muted small', style: { margin: 0 } }, 'まとめてずらす／選んだ試合だけずらす／試合時間を変えて組み直す、ができます。直前の調整を元に戻すのもここからです。'),
       h('button', { class: 'btn btn-danger btn-block sc-ok', type: 'button', onclick: () => withAdminData(t, cat, (at, ac) => openWithdraw(at, ac, afterOps)) }, '棄権・キャンセルを登録'),
@@ -294,7 +298,8 @@ export async function scoreApp(root, me) {
           return h('div', { class: 'sc-op-row' },
             h('span', null, h('small', { class: 'muted' }, when(t, cat, m)), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
             h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openTmOpponent(st.data.categories, cat, m, nm(m, real), opp, afterOps) }, opp ? '相手を変更' : '相手を登録'));
-        })) : null);
+        })) : null,
+      pendTop ? null : tr);
   }
 
   // SNS画像（大会運営者）：試合結果・結果一覧の画像を出力する

@@ -330,3 +330,13 @@
 - 棄権の取り消しは［時間の調整］の［直前の調整を元に戻す］（棄権も履歴に入る）。ダイアログの説明文もそう直した。
 
 - 運営のスマートフォン画面の「承認待ち」に、LINEから報告した人のアイコンが出ていなかったのを修正（/api/score/tournaments/:id で承認待ちの試合だけ reported_pic を付ける。保護者の画面には出さない）。
+
+## 審判用リンク（LINEで結果報告・大会ごとに1本）（2026-12-08）
+- URL：https://liff.line.me/<LIFF_ID>/team/<token>（LIFFの入口 /rep が /rep/team/<token> へ移す）。token は tournaments.settings.teamReport.token（設定の一括保存では変えられない。専用API だけ）。
+- 表 team_reporters（追加のみ）：LINEの sub ごとに 1行。status pending/ok/denied。大会削除で消す。
+- 本部の許可：settings.teamReport.approval（既定 true＝許可あり）。false のときは pending も ok 扱い。切り替えは大会の管理者だけ（運営者は許可・断るだけ）。
+- 報告できるのは自チームの試合だけ（審判は試合をする2チームのどちらかが担当する仕組みなので、審判の試合も自チームの試合に含まれる）。審判の印は refereePlanServer（web-views.js の refereePlan と同じ計算）で付ける。
+- 送った結果は「仮登録」。updated_by「報告：名前（LINE・チーム名）」、reported_pic にLINEのアイコン。
+- API：GET /api/team-report/:tok、POST …/me・…/join・…/report（どれも idToken を LINE に問い合わせて確認）。本部：GET/POST /api/admin/tournaments/:id/team-report（on・reissue・approval）、POST /api/admin/team-reporters/:rid（ok・denied・remove）。運営者も使える（OPERATOR_ADMIN）。
+- 画面：管理画面ダッシュボード右の「共有」、スマートフォンの運営タブ（許可待ちがあるとタブに件数、パネルが上に出る）。
+- 手元の確認：wrangler dev に --var LINE_DEBUG:1 を付けると idToken "debug:<番号>:<名前>" で通る（本番では設定しない）。

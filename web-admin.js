@@ -6,7 +6,7 @@ import { openPrintDialog, printParking, periodText as printPeriod } from './web-
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
 import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts } from './web-ui.js';
 import { openReportLink } from './web-report.js';
-import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList } from './web-ops.js';
+import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
 import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
 
 const STATUS = {
@@ -1776,6 +1776,8 @@ async function tournamentView(root, id, navigate) {
         t.status === 'draft' ? null : h('a', { class: 'btn btn-block btn-primary', href: viewUrl, target: '_blank', rel: 'noopener' }, '保護者の画面を見る'),
         h('button', { class: 'btn btn-block', type: 'button', onclick: () => copyText(lineText) }, 'LINE用の案内文をコピー'),
         openChatField(t),
+        t.status === 'draft' ? null : h('div', { class: 'open-share' }, h('strong', null, '審判用リンク（LINEで結果報告）'),
+          teamReportPanel(t, { canSetApproval: !isOp() && !ro(), readonly: ro() })),
         openShare(t)));
   }
 

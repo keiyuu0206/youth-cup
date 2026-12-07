@@ -2403,3 +2403,27 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .sc-op-row:first-of-type { border-top: 0; }
 .sc-op-row > span { min-width: 0; line-height: 1.4; }
 .sc-op-row .btn { flex: none; }
+/* 審判用リンク（LINEで報告）：チームを選ぶ・試合の一覧 */
+.tr-teams { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; max-height: 52vh; overflow-y: auto; }
+.tr-team { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: var(--surface); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.tr-team:first-child { border-top: 0; }
+.tr-team.is-on { background: #F3FFD6; box-shadow: inset 4px 0 0 #0A0A0A; }
+.tr-team-mark { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #EEF0EC; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: .85rem; }
+.tr-team-name { flex: 1; min-width: 0; font-weight: 700; }
+.tr-match { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.tr-match.can { cursor: pointer; border-color: #0A0A0A; }
+.tr-match-top { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--ink-2); font-weight: 700; }
+.tr-tags { margin-left: auto; display: inline-flex; gap: 4px; }
+.tr-tag { border-radius: 6px; padding: 1px 7px; font-size: .74rem; font-weight: 800; white-space: nowrap; }
+.tr-tag.ref { background: #FDE68A; color: #0A0A0A; }
+.tr-tag.sent { background: #DBEAFE; color: #1E3A8A; }
+.tr-tag.done { background: #E5E7EB; color: #374151; }
+.tr-match-body { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.tr-match-body > div { flex: 1; min-width: 0; line-height: 1.45; }
+.tr-score { font-weight: 900; font-size: 1.1rem; white-space: nowrap; }
+.tr-go { flex: none; background: #0A0A0A; color: #C8FF3D; border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: .85rem; }
+.tr-mem { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.tr-mem:first-child { border-top: 0; }
+.tr-mem img, .tr-mem .tr-noimg { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; background: #06C755; }
+.tr-mem > div { flex: 1; min-width: 0; line-height: 1.35; }
+.tr-mem .row { flex: none; gap: 6px; }

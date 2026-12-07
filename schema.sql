@@ -169,3 +169,6 @@ CREATE INDEX idx_team_swaps_t ON team_swaps(tournament_id);
 CREATE TABLE login_tokens (hash TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL, used_at INTEGER, created_at TEXT NOT NULL);
 -- 販売用：招待リンク（24時間・1人だけ）
 CREATE TABLE invites (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, note TEXT, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at TEXT, used_email TEXT, user_id TEXT, revoked INTEGER NOT NULL DEFAULT 0);
+-- 審判用リンク（LINEで報告）で登録した人
+CREATE TABLE team_reporters (id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL, line_sub TEXT NOT NULL, line_name TEXT, line_picture TEXT, team_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, decided_at TEXT, decided_by TEXT, used_count INTEGER NOT NULL DEFAULT 0, used_at TEXT);
+CREATE UNIQUE INDEX idx_team_reporters_t_sub ON team_reporters(tournament_id, line_sub);

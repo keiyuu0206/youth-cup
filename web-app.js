@@ -51,6 +51,12 @@ async function route() {
       const { liffLanding } = await import('./web-report.js');
       return await liffLanding(root);
     }
+    // 審判用リンク（大会ごと。LINEでログインして自チームの試合を報告）
+    m = path.match(/^\/rep\/team\/([a-z0-9]{24})$/);
+    if (m) {
+      const { teamReport } = await import('./web-report.js');
+      return await teamReport(root, m[1]);
+    }
     m = path.match(/^\/rep\/([a-z0-9]{24})$/);
     if (m) {
       const { report } = await import('./web-report.js');
