@@ -177,6 +177,7 @@ async function ensureSchema(db) {
   // スコア管理者：発行した管理者（parent_id）と担当する大会（scope：JSON。空ならすべて）
   await addCol('users', 'parent_id', 'TEXT');
   await addCol('users', 'scope', 'TEXT');
+  await addCol('users', 'plan', 'TEXT'); // 販売用の料金プラン（空＝無料、paid＝有料、ended＝契約終了で閲覧のみ）
   // 全体管理者の大会を地域管理者に共有（'all' = すべての地域管理者、["ユーザーID", ...] = 選んだ地域管理者）
   await addCol('tournaments', 'shared_with', 'TEXT');
   // 閲覧ページ向けの版：保護者に見える内容が変わったときだけ上げる（関係者の仮登録では上げない）
@@ -279,16 +280,17 @@ async function currentUser(req, env, db) {
   if (a.uid === 'root') return { ...ROOT, login_id: env.ADMIN_ID || 'admin' };
   const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(a.uid).first();
   if (!u || !u.active || u.session_ver !== a.ver) return null;
-  const me = { id: u.id, role: u.role, name: u.name, region: u.region || '', login_id: u.login_id };
+  const me = { id: u.id, role: u.role, name: u.name, region: u.region || '', login_id: u.login_id, plan: u.plan || null };
   if (u.role === 'scorer' || u.role === 'operator') {
     // スコア管理者・大会運営者：発行した管理者が停止・削除されていたら使えない
     let parentRole = 'super';
     if (u.parent_id && u.parent_id !== 'root') {
-      const p = await db.prepare('SELECT role, active, region, name FROM users WHERE id = ?').bind(u.parent_id).first();
+      const p = await db.prepare('SELECT role, active, region, name, plan FROM users WHERE id = ?').bind(u.parent_id).first();
       if (!p || !p.active) return null;
       parentRole = p.role;
       me.region = p.region || '';
       me.parentName = p.name;
+      me.plan = p.role === 'region' ? p.plan || null : null; // 発行した団体のプラン（契約終了なら閲覧のみ）
     } else me.parentName = '全体管理者';
     me.parent_id = u.parent_id || 'root';
     me.parentRole = parentRole;
@@ -297,6 +299,44 @@ async function currentUser(req, env, db) {
   return me;
 }
 const isSuper = (user) => user && user.role === 'super';
+// ---------- 販売用：料金プランの上限（EDITION=sales のときだけ。全体管理者は対象外） ----------
+const PLANS = {
+  free: { label: '無料プラン', tournaments: 1, teams: 10 },
+  paid: { label: '有料プラン', tournaments: 20, teams: null }, // チーム数は通常の上限まで
+  ended: { label: 'ご契約終了（閲覧のみ）', tournaments: 0, teams: 0 },
+};
+const planKey = (env, user) => (env.EDITION !== 'sales' || !user || isSuper(user) ? null : user.plan === 'paid' ? 'paid' : user.plan === 'ended' ? 'ended' : 'free');
+const ENDED_MSG = 'ご契約が終了しているため、閲覧だけできます。続けて使う場合は、有料プランをお申し込みください';
+// 大会を1つ増やせるか（replacing：作成と同時に削除する元の大会。無料プランの「コピーして次の大会へ」）
+async function mustTournamentRoom(env, db, user, replacing = null) {
+  const k = planKey(env, user);
+  if (!k) return;
+  if (k === 'ended') fail(402, ENDED_MSG, { code: 'plan_ended' });
+  const r = replacing
+    ? await db.prepare('SELECT COUNT(*) AS n FROM tournaments WHERE owner_id = ? AND id != ?').bind(user.id, replacing).first()
+    : await db.prepare('SELECT COUNT(*) AS n FROM tournaments WHERE owner_id = ?').bind(user.id).first();
+  if (r.n + 1 > PLANS[k].tournaments) {
+    fail(402, k === 'free'
+      ? '無料プランで作れる大会は1つまでです。次の大会は「この大会をコピー」で作れます（コピー後、元の大会は削除されます）。今の大会を削除して新しく作ることもできます'
+      : `有料プランで作れる大会は${PLANS[k].tournaments}個までです。使い終わった大会を削除してから作成してください`, { code: 'plan_limit', what: 'tournaments', plan: k });
+  }
+}
+// チームを adding 件増やせるか（1つの大会＝1カテゴリあたり）
+function mustTeamRoom(env, user, current, adding) {
+  const k = planKey(env, user);
+  if (!k || !PLANS[k].teams) return;
+  if (current + adding > PLANS[k].teams) {
+    fail(402, `無料プランで登録できるチームは、1つの大会で${PLANS[k].teams}チームまでです（いま${current}チーム）。有料プランにすると、チーム数の上限が増えます`, { code: 'plan_limit', what: 'teams', plan: k });
+  }
+}
+// 販売用は「1つの大会＝1カテゴリ」
+const CAT_MSG = '1つの大会に作れるカテゴリ（学年）は1つです。別のカテゴリは、別の大会として作成してください';
+async function planSummary(env, db, user) {
+  const k = planKey(env, user);
+  if (!k || user.role !== 'region') return null;
+  const n = (await db.prepare('SELECT COUNT(*) AS n FROM tournaments WHERE owner_id = ?').bind(user.id).first()).n;
+  return { key: k, label: PLANS[k].label, tournaments: n, maxTournaments: PLANS[k].tournaments, maxTeams: PLANS[k].teams };
+}
 // 運営管理者が使える管理者用の操作（忘れ物の登録・変更・削除）。大会の設定・組み合わせ・日程は変更できない
 const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/], ['PATCH', /^\/api\/admin\/lost\/[^/]+$/], ['DELETE', /^\/api\/admin\/lost\/[^/]+$/],
   // 当日の運営：大会の画面の表示、時間の調整・元に戻す、時間をずらす、組み合わせ・左右の入れ替え、節の番号、チームの棄権
@@ -832,6 +872,10 @@ export default {
             user = { ...user, role: 'super', viewer: true };
           }
         }
+        // 販売用：契約が終了した団体（とその大会運営者・スコア管理者）は閲覧だけ。大会の削除はできる
+        if (user && req.method !== 'GET' && planKey(env, user) === 'ended' && !(req.method === 'DELETE' && /^\/api\/admin\/tournaments\/[^/]+$/.test(url.pathname))) {
+          fail(402, ENDED_MSG, { code: 'plan_ended' });
+        }
         return await r.handler({ req, env, db: env.DB, url, params, user });
       }
       fail(404, 'APIが見つかりません');
@@ -994,10 +1038,10 @@ route('GET', '/api/admin/me', async ({ req, env, db }) => {
   if (user && isSales(env) && user.role === 'region' && String(user.login_id || '').includes('@')) {
     const a = await readAdmin(req, env);
     if (a && a.exp - Date.now() / 1000 < EMAIL_SESSION_TTL - 86400) {
-      return json({ admin: true, user, sales: true }, 200, { 'Set-Cookie': await issueAdmin(env, a.uid, a.ver, EMAIL_SESSION_TTL) });
+      return json({ admin: true, user, sales: true, plan: await planSummary(env, db, user) }, 200, { 'Set-Cookie': await issueAdmin(env, a.uid, a.ver, EMAIL_SESSION_TTL) });
     }
   }
-  return json({ admin: !!user, user, sales: isSales(env) });
+  return json({ admin: !!user, user, sales: isSales(env), plan: user ? await planSummary(env, db, user) : null });
 });
 
 // 自分のパスワードを変更（地域管理者）
@@ -1111,7 +1155,7 @@ function checkLoginId(v) {
   return id;
 }
 
-route('GET', '/api/admin/users', async ({ db, user }) => {
+route('GET', '/api/admin/users', async ({ env, db, user }) => {
   mustSuper(user);
   const year = String(new Date(Date.now() + 9 * 3600 * 1000).getUTCFullYear());
   const stats = `
@@ -1121,11 +1165,11 @@ route('GET', '/api/admin/users', async ({ db, user }) => {
     (SELECT COUNT(*) FROM tournaments t WHERE t.owner_id = @OWNER@ AND t.status IN ('published', 'live')) AS active_now,
     (SELECT MAX(t.date) FROM tournaments t WHERE t.owner_id = @OWNER@) AS last_date,
     (SELECT COUNT(*) FROM teams tm JOIN categories c ON c.id = tm.category_id JOIN tournaments t ON t.id = c.tournament_id WHERE t.owner_id = @OWNER@) AS teams`;
-  const r = await db.prepare(`SELECT u.id, u.login_id, u.name, u.region, u.role, u.active, u.created_at, u.last_login_at, ${stats.replaceAll('@OWNER@', 'u.id')} FROM users u WHERE u.role NOT IN ('scorer', 'operator') ORDER BY u.region, u.name`)
+  const r = await db.prepare(`SELECT u.id, u.login_id, u.name, u.region, u.role, u.active, u.plan, u.created_at, u.last_login_at, ${stats.replaceAll('@OWNER@', 'u.id')} FROM users u WHERE u.role NOT IN ('scorer', 'operator') ORDER BY u.region, u.name`)
     .bind(year).all();
   // 全体管理者（既存の大会を含む）
   const rootStats = await db.prepare(`SELECT ${stats.replaceAll('t.owner_id = @OWNER@', "(t.owner_id IS NULL OR t.owner_id = 'root')")}`).bind(year).first();
-  return json({ year, users: r.results, root: { ...ROOT, ...rootStats } });
+  return json({ year, users: r.results, root: { ...ROOT, ...rootStats }, sales: isSales(env) });
 }, 'admin');
 
 route('POST', '/api/admin/users', async ({ req, env, db, user }) => {
@@ -1154,6 +1198,10 @@ route('PATCH', '/api/admin/users/:uid', async ({ req, db, params, user }) => {
   if (b.password) {
     const h = await hashPassword(checkPassword(b.password));
     hash = h.hash; salt = h.salt; iter = h.iterations; ver += 1; // 再設定したら、その管理者の古いログインは無効
+  }
+  // 販売用：料金プラン（全体管理者が手動で変える。支払いの仕組みからも変わる）
+  if (b.plan !== undefined && u.role === 'region') {
+    await db.prepare('UPDATE users SET plan = ? WHERE id = ?').bind(['paid', 'ended'].includes(b.plan) ? b.plan : null, u.id).run();
   }
   const active = b.active !== undefined ? (b.active ? 1 : 0) : u.active;
   if (active !== u.active) ver += 1; // 停止したら、すぐにログアウトさせる
@@ -1205,9 +1253,10 @@ route('GET', '/api/admin/tournaments', async ({ db, user }) => {
   return json({ tournaments: r.results.map((t) => ({ ...t, shared_with: t.shared_with !== undefined ? sharedWith(t) : undefined, logo: t.show_logo ? t.logo : null, categories: cats[t.id] || [] })) });
 }, 'admin');
 
-route('POST', '/api/admin/tournaments', async ({ req, db, user }) => {
+route('POST', '/api/admin/tournaments', async ({ req, env, db, user }) => {
   const b = await body(req);
   if (!b.name || !String(b.name).trim()) fail(400, '大会名を入力してください');
+  await mustTournamentRoom(env, db, user);
   b.name = clip(b.name, 80); b.venue = b.venue ? clip(b.venue, 80) : b.venue;
   const id = uid();
   const end = checkRange(b.date || null, b.end_date || null);
@@ -1392,6 +1441,12 @@ route('POST', '/api/admin/tournaments/:id/pin', async ({ db, params, user }) => 
 
 route('DELETE', '/api/admin/tournaments/:id', async ({ db, params, user }) => {
   const t = await getTournament(db, params.id, user);
+  await deleteTournamentData(db, t);
+  return json({ ok: true });
+}, 'admin');
+
+// 大会と、その大会だけのデータを削除する（発行した領収書の控えは残す）
+async function deleteTournamentData(db, t) {
   const cats = (await db.prepare('SELECT id FROM categories WHERE tournament_id = ?').bind(t.id).all()).results;
   const stmts = [];
   for (const c of cats) {
@@ -1410,8 +1465,7 @@ route('DELETE', '/api/admin/tournaments/:id', async ({ db, params, user }) => {
   stmts.push(db.prepare('DELETE FROM categories WHERE tournament_id = ?').bind(t.id));
   stmts.push(db.prepare('DELETE FROM tournaments WHERE id = ?').bind(t.id));
   await batchAll(db, stmts);
-  return json({ ok: true });
-}, 'admin');
+}
 
 // ---------- 管理者: カテゴリ ----------
 
@@ -1422,7 +1476,7 @@ const LOCKED_MSG = '公開中の大会のため、設定・チーム・日程は
 const mustUnlocked = (t, url) => { if (t.status !== 'draft' && url.searchParams.get('unlock') !== '1') fail(423, LOCKED_MSG); };
 const mustBeEditable = (t) => { if (!editable(t)) fail(409, '開催中・終了した大会では組み合わせを変更できません。大会の状態を「準備中」に戻してください'); };
 
-route('POST', '/api/admin/tournaments/:id/categories', async ({ req, db, params, user, url }) => {
+route('POST', '/api/admin/tournaments/:id/categories', async ({ req, env, db, params, user, url }) => {
   const t = await getTournament(db, params.id, user);
   mustUnlocked(t, url);
   const b = await body(req);
@@ -1430,6 +1484,7 @@ route('POST', '/api/admin/tournaments/:id/categories', async ({ req, db, params,
   const given = b.config || {};
   const cfg = normalizeConfig({ ...given, dayDates: Array.isArray(given.dayDates) && given.dayDates.length ? given.dayDates : Number(given.dayCount) > 1 ? [] : dates });
   const count = await db.prepare('SELECT COUNT(*) AS n FROM categories WHERE tournament_id = ?').bind(t.id).first();
+  if (planKey(env, user) && count.n >= 1) fail(402, CAT_MSG, { code: 'plan_limit', what: 'categories' });
   const id = uid();
   await db.prepare('INSERT INTO categories (id, tournament_id, name, sort, config, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, t.id, String(b.name || 'U12'), count.n, JSON.stringify(cfg), now()).run();
@@ -1478,12 +1533,13 @@ route('DELETE', '/api/admin/categories/:cid', async ({ db, params, user, url }) 
 
 // ---------- 管理者: チーム ----------
 
-route('POST', '/api/admin/categories/:cid/teams', async ({ req, db, params, user, url }) => {
+route('POST', '/api/admin/categories/:cid/teams', async ({ req, env, db, params, user, url }) => {
   const c = await getCategory(db, params.cid, user);
   mustUnlocked(await getTournament(db, c.tournament_id, user), url);
   const b = await body(req);
   const list = (Array.isArray(b.teams) ? b.teams : [b]).slice(0, 200);
   const count = await db.prepare('SELECT COUNT(*) AS n FROM teams WHERE category_id = ?').bind(c.id).first();
+  mustTeamRoom(env, user, count.n, list.filter((x) => x && clip(x.name, 60)).length);
   const stmts = [];
   let created = 0;
   for (const [i, x] of list.entries()) {
@@ -2557,15 +2613,22 @@ route('PATCH', '/api/admin/templates/:id', async ({ req, db, params, user }) => 
 //  withResults: 丸ごとのとき、結果もコピーする
 const MATCH_COLS = ['stage', 'group_label', 'round', 'code', 'label', 'slot', 'court', 'start_min', 'session', 'home_team_id', 'away_team_id', 'home_ref', 'away_ref',
   'place_w', 'place_l', 'home_score', 'away_score', 'home_pk', 'away_pk', 'forfeit', 'status', 'updated_by', 'updated_at', 'version', 'time_changed', 'corrected', 'ref_conflict'];
-route('POST', '/api/admin/tournaments/:id/copy', async ({ req, db, params, user }) => {
-  const t = await getTournamentForRead(db, params.id, user);
+route('POST', '/api/admin/tournaments/:id/copy', async ({ req, env, db, params, user }) => {
   const b = await body(req);
+  // 無料プラン：コピーして次の大会を作り、元の大会は削除する（replaceSource）
+  const replace = !!b.replaceSource && !!planKey(env, user);
+  const t = replace ? await getTournament(db, params.id, user) : await getTournamentForRead(db, params.id, user);
+  await mustTournamentRoom(env, db, user, replace ? t.id : null);
   const scope = ['settings', 'teams', 'all'].includes(b.scope) ? b.scope : b.withTeams ? 'teams' : 'settings';
   const withTeams = scope !== 'settings';
   const withSchedule = scope === 'all';
   const withResults = withSchedule && !!b.withResults;
   const name = clip(b.name, 80) || `${t.name}（コピー）`;
   const cats = (await db.prepare('SELECT * FROM categories WHERE tournament_id = ? ORDER BY sort, created_at').bind(t.id).all()).results;
+  if (planKey(env, user)) {
+    if (cats.length > 1) fail(402, CAT_MSG, { code: 'plan_limit', what: 'categories' });
+    if (scope !== 'settings') for (const c of cats) mustTeamRoom(env, user, 0, (await db.prepare('SELECT COUNT(*) AS n FROM teams WHERE category_id = ?').bind(c.id).first()).n);
+  }
   // 日程ごとコピーするときは、元の日程の日数分の期間を確保する
   let end = b.end_date || null;
   if (withSchedule && b.date) {
@@ -2629,7 +2692,8 @@ route('POST', '/api/admin/tournaments/:id/copy', async ({ req, db, params, user 
   const sps = (await db.prepare('SELECT * FROM sponsors WHERE tournament_id = ?').bind(t.id).all()).results;
   for (const sp of sps) stmts.push(db.prepare('INSERT INTO sponsors (id, tournament_id, name, url, image, sort, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(uid(), nid, sp.name, sp.url, sp.image, sp.sort, sp.active, now(), now()));
   await batchAll(db, stmts);
-  return json({ ok: true, id: nid, categories: cats.length, teams: teamCount, matches: matchCount });
+  if (replace) await deleteTournamentData(db, t); // 無料プラン：元の大会を削除（画面で確認済み）
+  return json({ ok: true, id: nid, categories: cats.length, teams: teamCount, matches: matchCount, replaced: replace });
 }, 'admin');
 
 // ---------- 管理者: バックアップ（読み出しだけ。データは変更しない）と復元（新しい大会として追加） ----------
@@ -2682,10 +2746,16 @@ route('GET', '/api/admin/backup', async ({ db, user }) => {
 }, 'admin');
 
 // 復元：バックアップの中の1つの大会を、新しい大会（準備中）として追加する。既存の大会は変更しない
-route('POST', '/api/admin/restore', async ({ req, db, user }) => {
+route('POST', '/api/admin/restore', async ({ req, env, db, user }) => {
   const b = await body(req);
   const bundle = b && b.bundle;
   if (!bundle || typeof bundle !== 'object' || !bundle.tournament || !Array.isArray(bundle.categories)) fail(400, 'バックアップのファイルの形式が正しくありません');
+  if (planKey(env, user)) {
+    await mustTournamentRoom(env, db, user);
+    if (bundle.categories.length > 1) fail(402, CAT_MSG, { code: 'plan_limit', what: 'categories' });
+    const tAll = Array.isArray(bundle.teams) ? bundle.teams : [];
+    for (const c of bundle.categories) mustTeamRoom(env, user, 0, Math.min(300, tAll.filter((x) => x && c && x.category_id === c.id).length));
+  }
   const src = bundle.tournament;
   const txt = (v, n) => (v == null ? null : String(v).slice(0, n));
   const json1 = (v, fallback) => { try { return JSON.parse(v); } catch { return fallback; } };

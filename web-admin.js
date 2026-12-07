@@ -142,7 +142,10 @@ export function sharedBadge(x, onToggle) {
 
 // ---------- 大会のコピー ----------
 function openCopyDialog(t, navigate) {
-  const f = { name: `${t.name}（コピー）`, date: todayStr(), end_date: todayStr(), scope: 'all', withResults: false };
+  // 販売用の無料プラン：大会は1つまで。コピーして次の大会を作り、元の大会は削除する
+  const replace = !!(PLAN && PLAN.key !== 'ended' && PLAN.tournaments >= PLAN.maxTournaments && !t.shared);
+  const f = { name: replace ? t.name : `${t.name}（コピー）`, date: todayStr(), end_date: todayStr(), scope: replace ? 'teams' : 'all', withResults: false, replaceSource: replace };
+  const ok = h('input', { type: 'checkbox' });
   const body = h('div');
   const draw = () => mount(body, h('div', { class: 'stack' },
     h('label', { class: 'field' }, h('span', null, '新しい大会名'), h('input', { type: 'text', value: f.name, oninput: (e) => { f.name = e.target.value; } })),
@@ -158,16 +161,22 @@ function openCopyDialog(t, navigate) {
           h('input', { type: 'radio', name: 'copy-scope', checked: f.scope === k, onchange: () => { f.scope = k; draw(); } }),
           h('span', null, h('strong', null, l), h('small', null, d))))),
     f.scope === 'all' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.withResults, onchange: (e) => { f.withResults = e.target.checked; } }), '試合結果もコピーする（通常はオフ。結果が空の状態で始まります）') : null,
-    h('p', { class: 'muted small', style: { margin: 0 } }, '日程は新しい開始日に合わせて日付がずれます（試合の時刻・コートはそのまま）。忘れ物はコピーしません。コピー後は「準備中」の状態で作られます。')));
+    h('p', { class: 'muted small', style: { margin: 0 } }, '日程は新しい開始日に合わせて日付がずれます（試合の時刻・コートはそのまま）。忘れ物はコピーしません。コピー後は「準備中」の状態で作られます。'),
+    replace ? h('div', { class: 'notice error plan-replace' },
+      h('strong', null, `コピーが終わると、元の大会「${t.name}」は削除されます`),
+      h('p', { style: { margin: '4px 0 8px' } }, `${PLAN.label}で作れる大会は${PLAN.maxTournaments}つまでのためです。元の大会の試合結果・保護者用のURLとQRコードは使えなくなります。残したい結果は、先に印刷やバックアップをしておいてください。`),
+      h('label', { class: 'check' }, ok, '元の大会が削除されることを確認しました')) : null));
   draw();
   modal({
-    title: '大会をコピー',
+    title: replace ? '次の大会を作成（コピー）' : '大会をコピー',
     content: body,
-    actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: 'コピーして作成', kind: 'btn-primary', onClick: async () => {
+    actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: replace ? 'コピーして元の大会を削除' : 'コピーして作成', kind: replace ? 'btn-danger' : 'btn-primary', onClick: async () => {
       if (!f.date) { toast('開始日を入力してください', true); return true; }
+      if (replace && !ok.checked) { toast('「元の大会が削除されることを確認しました」にチェックを入れてください', true); return true; }
       const r = await run(() => api('POST', `/api/admin/tournaments/${t.id}/copy`, f));
       if (!r) return true;
-      toast(`コピーしました（${r.categories}カテゴリ・${r.teams}チーム・${r.matches}試合）`);
+      if (PLAN && !r.replaced) PLAN.tournaments += 1;
+      toast(r.replaced ? '次の大会を作成しました（元の大会は削除しました）' : `コピーしました（${r.categories}カテゴリ・${r.teams}チーム・${r.matches}試合）`);
       navigate(`/admin/t/${r.id}`);
     } }],
   });
@@ -401,6 +410,7 @@ export async function admin(root, path, navigate) {
   if (!me.admin) return loginView(root, () => admin(root, path, navigate));
   ME = me.user;
   SALES = !!me.sales;
+  PLAN = me.plan || null;
   window.__ycRole = ME.role;
   // スコア管理者は、結果の承認だけを行う専用画面へ
   OP_MODE = canOpMode() && store.get('admin:opMode', false) === true;
@@ -532,6 +542,9 @@ function adminHeader(title, navigate, back, status) {
 
 // 販売用：メールでログインする団体のアカウント（パスワードは持たない）
 let SALES = false;
+let PLAN = null; // 販売用：団体の料金プラン（{ key, label, tournaments, maxTournaments, maxTeams }）
+// 販売用は「1つの大会＝1カテゴリ」（全体管理者は対象外）
+const oneCategory = () => SALES && ME && ME.role !== 'super';
 const emailUser = () => !!(SALES && ME && ME.role === 'region' && String(ME.login_id || '').includes('@'));
 
 function changePassword() {
@@ -914,8 +927,12 @@ async function accountsView(root, navigate) {
         h('div', { class: 'acc-region' }, isRoot ? '全体管理者' : u.region || '（地域未設定）', u.role === 'super' && !isRoot ? h('span', { class: 'tag done' }, '全体管理者') : null, u.active === 0 ? h('span', { class: 'tag' }, '停止中') : null),
         h('div', { class: 'acc-name' }, `${u.name}　`, h('span', { class: 'muted small' }, `ID：${isRoot ? (ME.login_id || 'admin') : u.login_id}`))),
       isRoot ? null : h('div', { class: 'row', style: { gap: '4px' } },
+        // 販売用：料金プラン（支払いの仕組みができるまでは、ここで手動で切り替える）
+        r.sales && u.role === 'region' ? h('select', { class: 'plan-sel', 'aria-label': '料金プラン', onchange: async (e) => {
+          if (await run(() => api('PATCH', `/api/admin/users/${u.id}`, { plan: e.target.value }), 'プランを変更しました')) accountsView(root, navigate);
+        } }, [['free', '無料プラン'], ['paid', '有料プラン'], ['ended', '契約終了（閲覧のみ）']].map(([v, l]) => h('option', { value: v, selected: (u.plan || 'free') === v }, l))) : null,
         h('button', { class: 'btn btn-sm', type: 'button', onclick: () => editUser(u) }, '編集'),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetPassword(u) }, 'パスワード再設定'),
+        u.login_id.includes('@') && r.sales ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => resetPassword(u) }, 'パスワード再設定'),
         h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
           const stop = u.active !== 0;
           if (stop && !(await confirmDialog(`${u.name}を停止します`, 'ログインできなくなり、ログイン中の端末もすぐにログアウトされます。大会のデータはそのまま残り、閲覧ページも引き続き見られます。', '停止する', true))) return;
@@ -1018,6 +1035,8 @@ async function listView(root, navigate) {
   const tournaments = listFilter === 'all' ? all : all.filter((t) => ownerKey(t) === listFilter);
 
   const createDialog = () => {
+    // 販売用：プランの上限に達しているときは、作り方の案内を出す
+    if (PLAN && (PLAN.key === 'ended' || PLAN.tournaments >= PLAN.maxTournaments)) return planLimitDialog();
     // 作り方：かんたん（参加費・SNS画像・忘れ物・一般公開なし。カテゴリも一緒に作る）か、多機能（すべての機能）
     const f = { mode: 'simple' };
     const name = h('input', { type: 'text', placeholder: '例: 第5回 さくらカップ U10' });
@@ -1063,6 +1082,23 @@ async function listView(root, navigate) {
     });
   };
 
+  const planLimitDialog = () => {
+    const ended = PLAN.key === 'ended';
+    const one = own.length === 1 ? own[0] : null;
+    modal({
+      title: ended ? 'ご契約が終了しています' : `${PLAN.label}の大会数の上限です`,
+      content: h('div', { class: 'stack' },
+        h('p', { style: { margin: 0 } }, ended ? '今の大会は見ることだけできます。新しい大会を作るには、有料プランへのお申し込みが必要です。'
+          : PLAN.key === 'free' ? '無料プランで作れる大会は1つまでです。次の大会は、次のどちらかの方法で作れます。'
+            : `有料プランで作れる大会は${PLAN.maxTournaments}個までです。使い終わった大会を削除してから作成してください。`),
+        !ended && PLAN.key === 'free' ? h('ul', { class: 'small', style: { margin: 0, paddingLeft: '1.2em' } },
+          h('li', null, h('b', null, '今の大会をコピーして作る'), '：チームや設定を引き継げます。コピー後、元の大会は削除されます。'),
+          h('li', null, h('b', null, '今の大会を削除して新しく作る'), '：大会の画面の「設定」から削除できます。')) : null),
+      actions: [{ label: '閉じる', kind: 'btn-ghost' },
+        !ended && PLAN.key === 'free' && one ? { label: '今の大会をコピーして作る', kind: 'btn-primary', onClick: () => { setTimeout(() => openCopyDialog(one, navigate), 0); } } : null].filter(Boolean),
+    });
+  };
+
   // カテゴリを開いたとき、いま必要な作業のタブを選んでおく
   const openCategory = (t, c) => {
     store.set(`a:${t.id}:cat`, c.id);
@@ -1099,7 +1135,7 @@ async function listView(root, navigate) {
       icon('chevron', 't-go')),
     h('div', { class: 'cat-grid' },
       t.categories.map((c) => catCard(t, c)),
-      t.shared || isViewer() ? null : h('button', { class: 'cat-card cat-add', type: 'button', onclick: () => navigate(`/admin/t/${t.id}?add=1`) }, '＋ カテゴリを追加')),
+      t.shared || isViewer() || (oneCategory() && t.categories.length) ? null : h('button', { class: 'cat-card cat-add', type: 'button', onclick: () => navigate(`/admin/t/${t.id}?add=1`) }, '＋ カテゴリを追加')),
     isViewer() ? null : h('div', { class: 't-actions' },
       h('button', { class: 'link-btn', type: 'button', onclick: () => openCopyDialog(t, navigate) }, icon('list'), 'この大会をコピー')));
 
@@ -1117,6 +1153,10 @@ async function listView(root, navigate) {
         isSuperUser() ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => downloadBackup('/api/admin/backup', `INFINEX_全データ_backup_${stampNow()}.json`) }, '全データのバックアップ') : null,
         isViewer() ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openRestore(navigate) }, 'バックアップから復元'),
         isViewer() ? h('span', { class: 'tag' }, '👁 閲覧専用') : h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '＋ 大会を作成')),
+      PLAN ? h('div', { class: `plan-bar p-${PLAN.key}` },
+        h('strong', null, PLAN.label),
+        PLAN.key === 'ended' ? h('span', null, '大会の閲覧だけできます')
+          : h('span', null, `大会 ${PLAN.tournaments} / ${PLAN.maxTournaments}`, h('i', null, '・'), PLAN.maxTeams ? `1大会 ${PLAN.maxTeams}チームまで` : 'チーム数は通常の上限まで', h('i', null, '・'), '1大会1カテゴリ')) : null,
       (isSuperUser() || isViewer()) && owners.length > 1 ? h('div', { class: 'chips', style: { marginTop: '8px' } },
         [['all', `すべて（${all.length}）`], ...owners.map(([k, l]) => [k, `${l}（${all.filter((t) => ownerKey(t) === k).length}）`])].map(([k, l]) =>
           h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(listFilter === k), onclick: () => { listFilter = k; listView(root, navigate); } }, l))) : null,
@@ -1441,7 +1481,7 @@ async function tournamentView(root, id, navigate) {
               h('div', { class: 'chips', style: { flex: 1 } },
                 data.categories.map((c, i) => h('button', { class: 'chip-btn cat-chip', type: 'button', 'aria-pressed': String(c.id === st.catId), style: `--cat:${ageColor(c.name, i)}`,
                   onclick: () => switchCategory(c) }, h('i', { class: 'cat-dot' }), c.name, h('small', null, `${c.teams.length}チーム`)))),
-              isOp() ? null : h('button', { class: 'btn btn-sm', type: 'button', disabled: isLocked(), onclick: addCategory }, '＋ カテゴリを追加')),
+              isOp() || (oneCategory() && data.categories.length) ? null : h('button', { class: 'btn btn-sm', type: 'button', disabled: isLocked(), onclick: addCategory }, '＋ カテゴリを追加')),
             isOp() ? null : lockBanner(t),
             cat ? categoryView(t, cat, editable) : h('div', { class: 'panel empty', style: { marginTop: '12px' } }, 'カテゴリ（U7〜U12）を追加すると、チーム登録と日程作成ができます。')))));
   }
