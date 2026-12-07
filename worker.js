@@ -1453,7 +1453,14 @@ route('GET', '/api/score/tournaments', async ({ db, user }) => {
 route('GET', '/api/score/tournaments/:id', async ({ db, params, user, url }) => {
   const t = await getTournament(db, params.id, user);
   if (url.searchParams.get('rev') === String(t.rev)) return json({ unchanged: true, rev: t.rev });
-  return json(await publicPayload(db, t, 'relative'));
+  const payload = await publicPayload(db, t, 'relative');
+  // 承認待ちの試合：LINEから報告した人のアイコン（運営の画面だけに出す。保護者の画面には出さない）
+  const pics = (await db.prepare("SELECT m.id, m.reported_pic FROM matches m JOIN categories c ON c.id = m.category_id WHERE c.tournament_id = ? AND m.status = 'provisional' AND m.reported_pic IS NOT NULL").bind(t.id).all()).results;
+  if (pics.length) {
+    const byId = Object.fromEntries(pics.map((r) => [r.id, r.reported_pic]));
+    for (const c of payload.categories) for (const m of c.matches) if (byId[m.id]) m.reported_pic = byId[m.id];
+  }
+  return json(payload);
 }, 'score');
 
 // ---------- 全体管理者: 地域管理者のアカウントと利用状況 ----------
