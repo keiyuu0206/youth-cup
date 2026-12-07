@@ -3,6 +3,49 @@
 import { api } from './web-api.js';
 import { h, mount, toast, store } from './web-ui.js';
 
+// ---------- LINE（LIFF）：LINEの中で開いたときに、LINEの名前・アイコンを一緒に送る ----------
+let liffP = null;
+function loadLiff() {
+  if (!liffP) {
+    liffP = new Promise((resolve, reject) => {
+      if (window.liff) { resolve(window.liff); return; }
+      const s = document.createElement('script');
+      s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
+      s.onload = () => resolve(window.liff);
+      s.onerror = () => reject(new Error('LINEの部品を読み込めませんでした'));
+      document.head.append(s);
+    });
+  }
+  return liffP;
+}
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+// LINEの中で開いていれば、名前・アイコン・確認用のトークンを返す（だめなら null。名前なしでも送れる）
+async function lineProfile(liffId) {
+  if (!liffId) return null;
+  try {
+    const liff = await withTimeout(loadLiff(), 6000);
+    await withTimeout(liff.init({ liffId }), 6000);
+    if (!liff.isLoggedIn()) return null;
+    const p = await withTimeout(liff.getProfile(), 6000);
+    return { name: p.displayName, picture: p.pictureUrl || '', token: () => liff.getIDToken() };
+  } catch { return null; }
+}
+// LIFFのURL（https://liff.line.me/…/<番号>）から開いたときの最初のページ（/rep?liff.state=…）。LINEの部品が本来のページへ移動させる
+export async function liffLanding(root) {
+  mount(root, h('main', { class: 'wrap rep' }, h('div', { class: 'rep-card' }, h('p', null, '読み込んでいます…'))));
+  try {
+    const { liffId } = await api('GET', '/api/liff');
+    if (!liffId) throw new Error('no liff');
+    const liff = await withTimeout(loadLiff(), 8000);
+    await withTimeout(liff.init({ liffId }), 8000);
+    const st = new URLSearchParams(location.search).get('liff.state');
+    const m = st && st.match(/^\/?([a-z0-9]{24})/);
+    if (m && !/\/rep\/[a-z0-9]{24}/.test(location.pathname)) location.replace(`/rep/${m[1]}`);
+  } catch {
+    mount(root, h('main', { class: 'wrap rep' }, h('div', { class: 'rep-card' }, h('h1', null, '結果の報告'), h('p', null, 'ページを開けませんでした。本部から届いたリンクを、もう一度開いてください。'))));
+  }
+}
+
 export async function report(root, token) {
   const nameKey = 'rep:name';
   let data = null;
@@ -18,6 +61,8 @@ export async function report(root, token) {
   document.title = `結果の報告 | ${data.tournament.name}`;
   if (data.match.sent) Object.assign(v, { h: data.match.sent.home ?? 0, a: data.match.sent.away ?? 0, hp: data.match.sent.home_pk ?? 0, ap: data.match.sent.away_pk ?? 0 });
   if (data.reporter && !reporter) reporter = data.reporter;
+  // LINEの中で開いたときは、LINEの名前・アイコンで送る（本部の画面に表示される）
+  const line = await lineProfile(data.liffId);
 
   const tie = () => data.match.pk && v.h === v.a;
   const scoreText = () => `${v.h} - ${v.a}${tie() ? `（PK ${v.hp} - ${v.ap}）` : ''}`;
@@ -61,7 +106,9 @@ export async function report(root, token) {
     if (tie() && v.hp === v.ap) return toast('PK戦の結果で勝敗が決まるように入力してください', true);
     btn.disabled = true;
     try {
-      await api('POST', `/api/report/${token}`, { home_score: v.h, away_score: v.a, home_pk: tie() ? v.hp : null, away_pk: tie() ? v.ap : null, reporter });
+      let idToken = null;
+      try { idToken = line ? line.token() : null; } catch { idToken = null; }
+      await api('POST', `/api/report/${token}`, { home_score: v.h, away_score: v.a, home_pk: tie() ? v.hp : null, away_pk: tie() ? v.ap : null, reporter, idToken });
       try { store.set(nameKey, reporter); } catch { /* 保存できなくても続ける */ }
       sentNow = scoreText();
       draw();
@@ -97,8 +144,11 @@ export async function report(root, token) {
       step('a', m.away),
       m.pk ? h('div', { class: 'sc-pk' }, h('div', { class: 'small', style: { fontWeight: 700 } }, '同点のため、PK戦の結果を入力'),
         step('hp', `${m.home}（PK）`, true), step('ap', `${m.away}（PK）`, true)) : null,
-      h('label', { class: 'field' }, h('span', null, 'お名前（任意）'),
-        h('input', { type: 'text', maxlength: 20, value: reporter, placeholder: '例：審判 山田', autocomplete: 'name', oninput: (e) => { reporter = e.target.value; } })),
+      line ? h('div', { class: 'rep-line' },
+        line.picture ? h('img', { src: line.picture, alt: '', width: 40, height: 40 }) : h('span', { class: 'rep-line-noimg', 'aria-hidden': 'true' }),
+        h('div', null, h('b', null, line.name), h('div', { class: 'muted small' }, 'LINEの名前とアイコンで本部に送ります')))
+        : h('label', { class: 'field' }, h('span', null, 'お名前（任意）'),
+          h('input', { type: 'text', maxlength: 20, value: reporter, placeholder: '例：審判 山田', autocomplete: 'name', oninput: (e) => { reporter = e.target.value; } })),
       h('button', { class: 'btn btn-primary btn-block rep-send', type: 'button', onclick: send }, `${scoreText()} で送る`),
       h('p', { class: 'muted small', style: { margin: 0 } }, '送った結果は、本部が確認してから公開されます。'))));
     showPk();

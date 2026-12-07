@@ -46,6 +46,11 @@ async function route() {
       return await receiptPage(root, m[1]);
     }
     // 試合ごとの結果報告（本部がLINEで送ったリンク）
+    if (path === '/rep') {
+      // LINE（LIFF）のURLから開いたときの入口
+      const { liffLanding } = await import('./web-report.js');
+      return await liffLanding(root);
+    }
     m = path.match(/^\/rep\/([a-z0-9]{24})$/);
     if (m) {
       const { report } = await import('./web-report.js');

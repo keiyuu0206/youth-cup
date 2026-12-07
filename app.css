@@ -2394,3 +2394,7 @@ body.v2 .myteam-head strong { padding-right: 0; }
 /* 保護者：最終順位のタブ（まだ決まっていないとき） */
 .empty-final { margin-top: 24px; display: grid; justify-items: center; gap: 8px; text-align: center; padding: 36px 16px; border: 1px dashed var(--line); border-radius: 16px; }
 .empty-final .ico { width: 36px; height: 36px; color: var(--ink-3, #9aa5a0); }
+/* 結果報告：LINEの名前・アイコン */
+.rep-line { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rep-line img, .rep-line-noimg { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: #06C755; }
+.rep-pic { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: -4px; margin-right: 4px; }

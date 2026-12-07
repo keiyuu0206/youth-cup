@@ -3271,7 +3271,7 @@ async function tournamentView(root, id, navigate) {
           h('div', { class: 'row small' },
             dayTotal(cat.config) > 1 ? h('span', { class: 'tag' }, dayLabel(cat, dayOf(cat.config, m.slot), t, true)) : null,
             h('span', null, m.label),
-            locked ? h('span', { class: 'tag done' }, '確定') : m.status === 'provisional' ? h('span', { class: 'tag wait' }, `仮登録：${m.updated_by || ''} ${formatUpdated(m.updated_at)}`) : h('span', { class: 'tag' }, '未登録'),
+            locked ? h('span', { class: 'tag done' }, '確定') : m.status === 'provisional' ? h('span', { class: 'tag wait' }, m.reported_pic ? h('img', { class: 'rep-pic', src: m.reported_pic, alt: '' }) : null, `仮登録：${m.updated_by || ''} ${formatUpdated(m.updated_at)}`) : h('span', { class: 'tag' }, '未登録'),
             isOverdue ? h('span', { class: 'tag alert' }, '確定待ち') : null,
             m.time_changed ? h('span', { class: 'tag changed' }, '時間変更') : null,
             m.corrected ? h('span', { class: 'tag' }, '修正済み') : null,

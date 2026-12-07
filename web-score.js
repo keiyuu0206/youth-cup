@@ -140,7 +140,7 @@ export async function scoreApp(root, me) {
         h('div', { class: 'sc-meta' }, h('span', null, when(t, cat, m)), h('span', null, m.label)),
         teamLine(cat, cache, m, 'home', m.home_score, m.home_pk),
         teamLine(cat, cache, m, 'away', m.away_score, m.away_pk),
-        m.updated_by ? h('div', { class: 'sc-by' }, `仮登録：${m.updated_by}${m.updated_at ? `（${formatUpdated(m.updated_at)}）` : ''}`) : null,
+        m.updated_by ? h('div', { class: 'sc-by' }, m.reported_pic ? h('img', { class: 'rep-pic', src: m.reported_pic, alt: '' }) : null, `仮登録：${m.updated_by}${m.updated_at ? `（${formatUpdated(m.updated_at)}）` : ''}`) : null,
         h('div', { class: 'sc-actions' },
           h('button', { class: 'btn btn-primary sc-ok', type: 'button', onclick: async (e) => {
             const btn = e.currentTarget; if (btn.disabled) return; btn.disabled = true; // 二度押しを防ぐ

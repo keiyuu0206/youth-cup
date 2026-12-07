@@ -309,3 +309,10 @@
 - 棄権チームは順位の数字を出さない（worker の withdrawnRanks：standings の行と finalRanking に rank:'棄権'・withdrawn:true、最終順位では一番後ろへ。勝ち上がりの計算はそのまま）。順位表の順位欄は「–」＋棄権の印。
 - 保護者画面に「最終順位」タブ（トーナメントがある大会）。トーナメントのタブからは最終順位を外した（ctx.noRanking）。
 - SNS画像「トーナメント表」（web-poster の drawBracketImage / openBracketPoster）：紺の背景、左にチーム（組・順位の札）、右へ線、16チームなどは左右から中央の決勝へ。結果が入ると勝者の線に色と点数。3位決定戦などは下に1行。
+
+## 結果報告をLINE（LIFF）から：LINEの名前・アイコン付き（INFINITYだけ）
+- wrangler.jsonc の vars に `LIFF_ID`（2013046368-YvNbehsk、LINEログインチャネル 2013046368 の LIFF）。`keep_vars: true`（ダッシュボードの変数を消さない）。販売用は LIFF_ID なし＝今までどおり。
+- LIFF のエンドポイントURL：https://youth-cup.infinex2026.workers.dev/rep 。報告リンクは `https://liff.line.me/<LIFF_ID>/<リンク番号>` で発行（古い /rep/<番号> も使える）。
+- /rep?liff.state=… は web-report の liffLanding（liff.init が /rep/<番号> へ移動）。報告ページは LINE の中なら liff.getProfile で名前・アイコンを表示し、送信時に IDトークンを送る。サーバーは https://api.line.me/oauth2/v2.1/verify（client_id＝チャネルID）で確かめ、名前「〇〇（LINE）」とアイコンを保存（report_links.line_name/line_picture/line_sub、matches.reported_pic。追加のみ）。確かめられなければ手入力の名前。
+- CSP：/rep だけ static.line-scdn.net などを許可。アイコン表示のため img-src に profile.line-scdn.net を追加。
+- オープンチャットはLIFF非対応（名前が取れないことがある）。

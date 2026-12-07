@@ -16,5 +16,8 @@
   ],
   // 利用マニュアル（PDF）を manuals フォルダから配信する（/INFINEX_manual_parents.pdf など）
   "assets": { "directory": "./manuals" },
+  // LINE（LIFF）の結果報告：LIFFアプリのID（秘密の値ではない）。ダッシュボードで設定した変数は消さない
+  "vars": { "LIFF_ID": "2013046368-YvNbehsk" },
+  "keep_vars": true,
   "observability": { "enabled": true }
 }

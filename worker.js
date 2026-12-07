@@ -178,6 +178,9 @@ async function ensureSchema(db) {
   await addCol('users', 'parent_id', 'TEXT');
   await addCol('users', 'scope', 'TEXT');
   await addCol('users', 'plan', 'TEXT');
+  // 結果報告をLINE（LIFF）から送ったとき：LINEの名前・アイコン（LINEに問い合わせて確かめたもの）
+  for (const col of ['line_name', 'line_picture', 'line_sub']) await addCol('report_links', col, 'TEXT');
+  await addCol('matches', 'reported_pic', 'TEXT');
   // 販売用：Stripe の契約（月額）。解約予定日・期間の終わりは表示用
   for (const col of ['stripe_customer_id', 'stripe_subscription_id', 'sub_status', 'period_end', 'cancel_at']) await addCol('users', col, 'TEXT');
   await db.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, received_at TEXT NOT NULL)').run();
@@ -773,7 +776,7 @@ const STATIC = {
 };
 // 外部のスクリプトや埋め込みを許さない（画面はすべて自前のファイルで動く）
 const CSP = [
-  "default-src 'self'", "script-src 'self' https://static.cloudflareinsights.com", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "default-src 'self'", "script-src 'self' https://static.cloudflareinsights.com", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https://profile.line-scdn.net", 
   "connect-src 'self' https://cloudflareinsights.com", "font-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
 const SECURITY_HEADERS = {
@@ -823,7 +826,14 @@ async function serveStatic(req, url) {
   // 一般公開のページ（/open）だけは、クラブのサイト（Wixなど）の中に埋め込めるようにし、Wixに保管した写真を表示できるようにする
   if (!file && /^\/open(\/|$)/.test(url.pathname)) {
     delete headers['X-Frame-Options'];
-    headers['Content-Security-Policy'] = CSP.replace("frame-ancestors 'none'", 'frame-ancestors *').replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https://static.wixstatic.com");
+    headers['Content-Security-Policy'] = CSP.replace("frame-ancestors 'none'", 'frame-ancestors *').replace("img-src 'self' data: blob: https://profile.line-scdn.net", "img-src 'self' data: blob: https://static.wixstatic.com");
+  }
+  // 結果報告のページ（/rep）：LINE（LIFF）の部品を読み込み、LINEのアイコンを表示できるようにする
+  if (!file && /^\/rep(\/|$)/.test(url.pathname)) {
+    headers['Content-Security-Policy'] = CSP
+      .replace("script-src 'self'", "script-src 'self' https://static.line-scdn.net")
+      .replace("connect-src 'self'", "connect-src 'self' https://api.line.me https://liffsdk.line-scdn.net https://access.line.me https://liff.line.me")
+      .replace("img-src 'self' data: blob: https://profile.line-scdn.net", "img-src 'self' data: blob: https://profile.line-scdn.net https://obs.line-scdn.net");
   }
   if (req.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers });
   // それ以外の画面のURL（/admin, /t/..., /r/...）はすべて index.html を返し、画面側で振り分ける
@@ -3538,7 +3548,7 @@ async function reportCtx(db, token) {
   return { l, t, m, c, closed };
 }
 
-route('POST', '/api/admin/matches/:id/report-link', async ({ db, params, user, url }) => {
+route('POST', '/api/admin/matches/:id/report-link', async ({ env, db, params, user, url }) => {
   const { m, t } = await getMatchCtx(db, params.id, user);
   if (t.status !== 'published' && t.status !== 'live') fail(409, '「公開中」か「開催中」の大会で発行できます');
   if (m.status === 'confirmed') fail(409, 'この試合は確定済みです');
@@ -3550,7 +3560,8 @@ route('POST', '/api/admin/matches/:id/report-link', async ({ db, params, user, u
     await db.prepare('INSERT INTO report_links (id, tournament_id, match_id, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, t.id, m.id, user.name || user.login_id || '本部', now()).run();
     l = { id, created_at: now(), used_at: null, used_count: 0, reporter: null };
   }
-  return json({ id: l.id, url: `${url.origin}/rep/${l.id}`, created_at: l.created_at, used_at: l.used_at, used_count: l.used_count, reporter: l.reporter });
+  // LINE（LIFF）の設定があれば、LINEの中で開くURL（名前とアイコンを一緒に送れる）にする
+  return json({ id: l.id, url: env.LIFF_ID ? `https://liff.line.me/${env.LIFF_ID}/${l.id}` : `${url.origin}/rep/${l.id}`, created_at: l.created_at, used_at: l.used_at, used_count: l.used_count, reporter: l.reporter, line: !!l.line_name });
 }, 'admin');
 
 route('GET', '/api/admin/tournaments/:id/report-links', async ({ db, params, user }) => {
@@ -3568,7 +3579,10 @@ route('POST', '/api/admin/report-links/:rid/revoke', async ({ db, params, user }
 }, 'admin');
 
 // リンクを開いた人に見せる内容（その1試合だけ）
-route('GET', '/api/report/:rid', async ({ db, params }) => {
+// LINE（LIFF）から開いたときの入口で使う
+route('GET', '/api/liff', async ({ env }) => json({ liffId: env.LIFF_ID || null }));
+
+route('GET', '/api/report/:rid', async ({ env, db, params }) => {
   const { l, t, m, c, closed } = await reportCtx(db, params.rid);
   const name = async (id) => { const x = id ? await db.prepare('SELECT name, logo FROM teams WHERE id = ?').bind(id).first() : null; return x ? x.name : '未定'; };
   return json({
@@ -3576,11 +3590,27 @@ route('GET', '/api/report/:rid', async ({ db, params }) => {
     match: { label: m.label, court: courtName(c.config, m.court), start: hhmm(m.start_min), day: (c.config.dayCount || 1) > 1 ? dayOf(c.config, m.slot) + 1 : null,
       home: await name(m.home_team_id), away: await name(m.away_team_id), pk: m.stage === 'knockout' && !isLeagueLike(m),
       status: m.status, sent: m.status === 'provisional' && l.used_at ? { home: m.home_score, away: m.away_score, home_pk: m.home_pk, away_pk: m.away_pk } : null },
-    closed, reporter: l.reporter || '',
+    closed, reporter: l.reporter || '', liffId: env.LIFF_ID || null,
   });
 });
 
-route('POST', '/api/report/:rid', async ({ req, db, params }) => {
+// LINEのIDトークンを、LINEに問い合わせて確かめる（名前・アイコンを手で書き換えて送ってもはじかれる）
+async function verifyLineToken(env, idToken) {
+  if (!env.LIFF_ID || !idToken || String(idToken).length > 4000) return null;
+  try {
+    const r = await fetch('https://api.line.me/oauth2/v2.1/verify', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id_token: String(idToken), client_id: String(env.LIFF_ID).split('-')[0] }).toString(),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j || !j.sub) return null;
+    const pic = typeof j.picture === 'string' && /^https:\/\/[a-z0-9.-]+\.line-scdn\.net\//.test(j.picture) ? j.picture : null;
+    return { sub: String(j.sub).slice(0, 64), name: clip(j.name || '', 40), picture: pic };
+  } catch { return null; }
+}
+
+route('POST', '/api/report/:rid', async ({ req, env, db, params }) => {
   const ip = req.headers.get('CF-Connecting-IP') || 'local';
   const rl = await rateLimit(db, `report:${params.rid}:${ip}`, 10);
   if (!rl.ok) fail(429, '送信の回数が多すぎます。しばらくしてからもう一度お試しください');
@@ -3591,12 +3621,15 @@ route('POST', '/api/report/:rid', async ({ req, db, params }) => {
   const s = validateScore(m, { ...b, forfeit: null }, c.config);
   if (s.home > 99 || s.away > 99) fail(400, '得点を確認してください');
   requirePkIfNeeded(m, s);
-  const reporter = clip(b.reporter || '', 20);
+  const line = await verifyLineToken(env, b.idToken);
+  const typed = clip(b.reporter || '', 20);
+  const reporter = line && line.name ? `${line.name}（LINE）` : typed;
   const r = await db.prepare(`UPDATE matches SET home_score = ?, away_score = ?, home_pk = ?, away_pk = ?, forfeit = NULL, status = 'provisional',
-    updated_by = ?, updated_at = ?, version = version + 1 WHERE id = ? AND status != 'confirmed'`)
-    .bind(s.home, s.away, s.hpk, s.apk, `報告${reporter ? `：${reporter}` : '（リンク）'}`, now(), m.id).run();
+    updated_by = ?, updated_at = ?, reported_pic = ?, version = version + 1 WHERE id = ? AND status != 'confirmed'`)
+    .bind(s.home, s.away, s.hpk, s.apk, `報告${reporter ? `：${reporter}` : '（リンク）'}`, now(), line ? line.picture : null, m.id).run();
   if (!r.meta.changes) fail(409, 'この試合の結果は、本部で確定しました。');
-  await db.prepare('UPDATE report_links SET used_at = ?, used_count = used_count + 1, reporter = ? WHERE id = ?').bind(now(), reporter || null, l.id).run();
+  await db.prepare('UPDATE report_links SET used_at = ?, used_count = used_count + 1, reporter = ?, line_name = ?, line_picture = ?, line_sub = ? WHERE id = ?')
+    .bind(now(), reporter || null, line ? line.name : null, line ? line.picture : null, line ? line.sub : null, l.id).run();
   await bump(db, t.id, false); // 仮登録は保護者には見えない
   return json({ ok: true });
 });
