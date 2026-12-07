@@ -21,6 +21,7 @@ import WEB_SCORE from './web-score.js';
 import WEB_TEAMMASTER from './web-teammaster.js';
 import WEB_REPORT from './web-report.js';
 import WEB_FEE from './web-fee.js';
+import SCHEMA_SQL from './schema.sql';
 import { normKey, normPref, splitPref, stripSuffix } from './teamnorm.js';
 import { normalizeConfig, matchLength, matchLengthFor, courtName, dayOf, dayConfig, slotTimes, toHHMM as hhmm } from './time.js';
 import { assignGroups, shuffle } from './grouping.js';
@@ -106,6 +107,14 @@ const intOrNull = (v) => (v === '' || v == null ? null : Math.max(0, Math.min(99
 let schemaChecked = false;
 async function ensureSchema(db) {
   if (schemaChecked) return;
+  // まっさらなデータベース（新しい環境）のときだけ、schema.sql で表をまとめて作る。既存のデータベースでは何もしない
+  const hasBase = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tournaments'").first();
+  if (!hasBase) {
+    const stmts = String(SCHEMA_SQL).split('\n').map((l) => l.replace(/--.*$/, '')).join('\n')
+      .split(';').map((x) => x.trim()).filter(Boolean)
+      .map((x) => x.replace(/^CREATE (TABLE|INDEX|UNIQUE INDEX) (?!IF NOT EXISTS)/i, 'CREATE $1 IF NOT EXISTS '));
+    await db.batch(stmts.map((x) => db.prepare(x)));
+  }
   const cols = (await db.prepare('PRAGMA table_info(tournaments)').all()).results.map((c) => c.name);
   if (!cols.includes('end_date')) {
     try { await db.prepare('ALTER TABLE tournaments ADD COLUMN end_date TEXT').run(); }

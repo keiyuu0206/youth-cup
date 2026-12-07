@@ -264,3 +264,8 @@
 - かんたんでは出さない：参加費・領収書（タブ）、SNS画像、忘れ物（管理・運営者スマホ・保護者の画面）、クラブのサイトへの一般公開（/open の一覧にも載せない）。
 - 大会の画面の［作り方］で切り替え。データは消さない（表示する機能が変わるだけ）。一覧に「かんたん」の札。
 - 大会当日の「開催中に切り替えますか」は、日程が無い大会では聞かない。
+
+## 販売用環境（cup.infinex.cloud）の土台
+- `wrangler.sales.jsonc`：販売用（infinex.cloud のアカウント）の設定。Worker名 `infinex-cup`、D1 `infinex-cup-db`、独自ドメイン cup.infinex.cloud、`EDITION=sales`。
+- 販売用の Workers Builds はデプロイコマンドを `npx wrangler deploy -c wrangler.sales.jsonc` にする。INFINITY用（wrangler.jsonc）はそのまま。
+- まっさらなデータベースのときだけ、初回アクセスで schema.sql の表を自動で作る（既存DBでは何もしない）。schema.sql は Text として同梱。

@@ -1,0 +1,23 @@
+// 販売用（cup.infinex.cloud）の設定。INFINITY用は wrangler.jsonc（こちらとは別のアカウント・別のデータベース）
+// Cloudflare の Workers Builds で「デプロイコマンド」を npx wrangler deploy -c wrangler.sales.jsonc にして使う
+{
+  "name": "infinex-cup",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html", "**/*.css", "**/*.webmanifest", "**/web-*.js", "**/schema.sql"], "fallthrough": false }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "infinex-cup-db",
+      // 販売用アカウントで作った D1 の ID
+      "database_id": "SALES_D1_ID"
+    }
+  ],
+  "assets": { "directory": "./manuals" },
+  "routes": [{ "pattern": "cup.infinex.cloud", "custom_domain": true }],
+  // 販売用の目印（料金プランなど販売用だけの機能の切り替えに使う）
+  "vars": { "EDITION": "sales" },
+  "observability": { "enabled": true }
+}
