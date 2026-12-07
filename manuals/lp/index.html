@@ -27,7 +27,7 @@
       <span>INFINEX</span>
     </a>
     <nav class="nav-links" aria-label="ページ内のリンク">
-      <a href="#auto">自動作成</a><a href="#why">特長</a><a href="#how">使い方</a><a href="#matchday">当日</a><a href="#fee">参加費</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a>
+      <a href="#auto">自動作成</a><a href="#why">特長</a><a href="#how">使い方</a><a href="#matchday">当日</a><a href="#line-report">LINE報告</a><a href="#fee">参加費</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a>
     </nav>
     <a class="nav-login only-open" href="/admin">ログイン</a>
     <a class="btn btn-primary btn-sm only-soon" href="#want">使ってみたい</a>
@@ -98,7 +98,8 @@
         <div class="auto-grid">
           <figure><img src="/lp/m/pdf_schedule.webp" alt="組合せ・日程表のPDF" loading="lazy" width="640" height="906"><figcaption>組合せ・日程表</figcaption></figure>
           <figure><img src="/lp/m/pdf_outline.webp" alt="大会要項のPDF" loading="lazy" width="640" height="906"><figcaption>大会要項</figcaption></figure>
-          <figure><img src="/lp/m/pdf_star.webp" alt="星取表・順位のPDF" loading="lazy" width="640" height="906"><figcaption>星取表・順位</figcaption></figure>
+          <figure><img src="/lp/m/sns_bracket.webp" alt="SNS用のトーナメント表の画像" loading="lazy" width="560" height="700"><figcaption>SNS用のトーナメント表</figcaption></figure>
+      <figure><img src="/lp/m/pdf_star.webp" alt="星取表・順位のPDF" loading="lazy" width="640" height="906"><figcaption>星取表・順位</figcaption></figure>
           <figure class="land"><img src="/lp/m/pdf_bracket.webp" alt="トーナメント表のPDF" loading="lazy" width="900" height="636"><figcaption>トーナメント表</figcaption></figure>
         </div>
         <ul class="auto-list">
@@ -158,15 +159,16 @@
       <div class="shot wide"><img src="/lp/m/dash.webp" alt="当日の本部のダッシュボード。結果の報告待ちの一覧と、試合の進み具合" loading="lazy" width="1100" height="723"></div>
       <ul class="points">
         <li><b>報告待ちを、LINEですぐ催促</b><span>試合時間を過ぎても結果が届かない試合を一覧に。催促の文をそのままLINEで送れます。</span></li>
-        <li><b>遅れは「まとめてずらす」</b><span>雨で中断、試合時間の短縮、終わらなかった試合を翌日へ。反映前に確認でき、1つ前にも戻せます。</span></li>
-        <li><b>当日の棄権も、まとめて処理</b><span>チームを選ぶだけで、残りの試合を相手の不戦勝に。順位とトーナメントも自動で計算し直します。</span></li>
+        <li><b>遅れは「まとめて」も「選んで」も</b><span>一斉にずらす、選んだ試合だけずらす、試合時間の短縮、終わらなかった試合を翌日へ。反映前に確認でき、1つ前にも戻せます。</span></li>
+        <li><b>当日の棄権も、まとめて処理</b><span>チームを選ぶだけで、残りの試合を相手の不戦勝に。空いた試合はトレーニングマッチにして、相手チーム名も表示できます。</span></li>
+        <li><b>いま試合中・遅れが一目で</b><span>一覧表で、いま行っている試合と遅れている試合に色が付きます。スマホの運営画面からも、時間の調整や棄権の登録ができます。</span></li>
       </ul>
     </div>
     <div class="cards3">
       <article class="card reveal">
         <div class="card-media phone-sm"><img src="/lp/m/report.webp" alt="審判がスマホで点数を入れて送る、結果報告のページ" loading="lazy" width="600" height="1077"></div>
         <h3>審判から結果を届けてもらう</h3>
-        <p>試合ごとの報告リンクをLINEで送るだけ。審判がスマホで点数を送ると「仮登録」になり、本部が承認して結果になります。</p>
+        <p>試合ごとの報告リンクをLINEで送るだけ。LINEから開けば名前とアイコン付きで届き、本部が承認して結果になります。</p>
       </article>
       <article class="card reveal">
         <div class="card-media phone-sm"><img src="/lp/m/hero_score.webp" alt="スマホでの点数の入力" loading="lazy" width="600" height="1298"></div>
@@ -182,8 +184,32 @@
   </div>
 </section>
 
+<!-- LINEで結果報告（審判用リンク） -->
+<section class="block alt" id="line-report">
+  <div class="wrap">
+    <div class="sec-title reveal"><p class="eyebrow">NEW ・ LINE</p><h2><span class="nw">審判・コーチの</span><span class="nw">結果報告は、</span><span class="nw">LINEから</span></h2><p>大会ごとのリンクを1本、グループLINEに貼るだけ。LINEの名前とアイコン付きで届くので、誰が送った結果か一目で分かります。</p></div>
+    <div class="cards3">
+      <article class="card reveal">
+        <div class="card-media"><img src="/lp/m/tr_list.webp" alt="コーチのスマホ。自チームの試合だけが一覧に出て、審判を担当する試合には印が付く" loading="lazy" width="600" height="560"></div>
+        <h3>自チームの試合だけを報告</h3>
+        <p>初めて開いたときに自チームを選ぶだけ。一覧に出るのは自チームの試合（審判を担当する試合を含む）だけなので、間違えて別の試合に送ることがありません。</p>
+      </article>
+      <article class="card reveal">
+        <div class="card-media"><img src="/lp/m/tr_approve.webp" alt="本部の承認待ちの画面。報告した人のLINEの名前とアイコン、チーム名が表示される" loading="lazy" width="600" height="560"></div>
+        <h3>名前とアイコン付きで届く</h3>
+        <p>届いた結果は「承認待ち」に。LINEの名前・アイコン・チーム名が付くので、本部は安心して承認できます。名前の入力も不要です。</p>
+      </article>
+      <article class="card reveal">
+        <div class="card-media"><img src="/lp/m/tr_panel.webp" alt="本部の画面。参加を希望した人を許可・お断りできる" loading="lazy" width="600" height="560"></div>
+        <h3>本部が許可した人だけ</h3>
+        <p>初めての人は本部が「許可」してから報告できます（大会ごとに、許可なしにもできます）。リンクが外に流れても、勝手に送られません。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
 <!-- 参加費・領収書 -->
-<section class="block alt" id="fee">
+<section class="block" id="fee">
   <div class="wrap">
     <div class="sec-title reveal"><p class="eyebrow">NEW ・ ENTRY FEE</p><h2>参加費の受付と領収書も、<br class="sp">その場でスマホから</h2><p>受け取ったら記録するだけ。領収書は印刷・QR・LINEから選べます。経費の精算に使えるインボイス形式です。</p></div>
     <div class="split rev reveal">
@@ -208,7 +234,7 @@
 </section>
 
 <!-- 保護者 -->
-<section class="block" id="parents">
+<section class="block alt" id="parents">
   <div class="wrap">
     <div class="sec-title reveal"><p class="eyebrow">FOR PARENTS</p><h2>保護者は、開くだけ。<br class="sp">本部への問い合わせが減ります</h2><p>アプリのインストールも登録も不要。URLやQRを開けば、自分のチームの次の試合と結果がすぐ分かります。</p></div>
     <div class="split reveal">
@@ -220,7 +246,7 @@
       </div>
       <ul class="points">
         <li><b>自チームの試合がすぐ分かる</b><span>次の試合の時刻・コートと、終わった試合の結果をまとめて表示します。</span></li>
-        <li><b>順位表・トーナメント表は自動で</b><span>勝点・得失点差・対戦成績で順位を計算。勝ち上がりは線でつながります。</span></li>
+        <li><b>順位表・トーナメント表・最終順位は自動で</b><span>勝点・得失点差・対戦成績で順位を計算。勝ち上がりは線でつながり、大会の最後は「最終順位」タブで一目で分かります。</span></li>
         <li><b>会場の地図・オープンチャット</b><span>会場はGoogleマップでひらけます。LINEのオープンチャットへの入口も置けます。</span></li>
         <li><b>大会要項・忘れ物・駐車券</b><span>要項はスマホでそのまま読めます。忘れ物のお知らせや、駐車券の印刷もこの画面から。</span></li>
       </ul>
@@ -229,9 +255,9 @@
 </section>
 
 <!-- 資料と発信 -->
-<section class="block alt" id="output">
+<section class="block" id="output">
   <div class="wrap">
-    <div class="sec-title reveal"><p class="eyebrow">PDF ・ SNS</p><h2>配る資料も、投稿する画像も、<br class="sp">大会のデータからそのまま</h2><p>組合せ表、星取表、トーナメント表、大会要項、駐車券。Instagramに合う結果の画像も作れます。</p></div>
+    <div class="sec-title reveal"><p class="eyebrow">PDF ・ SNS</p><h2>配る資料も、投稿する画像も、<br class="sp">大会のデータからそのまま</h2><p>組合せ表、星取表、トーナメント表、大会要項、駐車券。Instagramの投稿・ストーリー・リールに合う画像も作れます。</p></div>
   </div>
   <div class="marquee reveal" aria-label="出力できる資料の例">
     <div class="marquee-track">
@@ -242,13 +268,14 @@
       <figure><img src="/lp/m/outline.webp" alt="スマホで読める大会要項" loading="lazy" width="600" height="1298"><figcaption>大会要項（スマホ）</figcaption></figure>
       <figure><img src="/lp/m/pdf_outline.webp" alt="大会要項のPDF" loading="lazy" width="640" height="906"><figcaption>大会要項のPDF</figcaption></figure>
       <figure><img src="/lp/m/sns2.webp" alt="SNS用の予選リーグ順位表の画像" loading="lazy" width="560" height="700"><figcaption>SNS用の順位表</figcaption></figure>
+      <figure><img src="/lp/m/sns_logo.webp" alt="SNS用の参加チームのロゴの画像" loading="lazy" width="560" height="700"><figcaption>SNS用の参加チーム</figcaption></figure>
       <figure class="land"><img src="/lp/m/pdf_parking.webp" alt="駐車証のPDF" loading="lazy" width="900" height="636"><figcaption>駐車証</figcaption></figure>
     </div>
   </div>
 </section>
 
 <!-- 機能の一覧 -->
-<section class="block" id="features">
+<section class="block alt" id="features">
   <div class="wrap">
     <div class="sec-title reveal"><p class="eyebrow">FEATURES</p><h2>大会の準備から当日、<br class="sp">終わった後まで</h2></div>
     <div class="feat-grid">
@@ -269,7 +296,7 @@
 </section>
 
 <!-- 使う人 -->
-<section class="block alt" id="roles">
+<section class="block" id="roles">
   <div class="wrap">
     <div class="sec-title reveal"><p class="eyebrow">FOR EVERYONE</p><h2>大会に関わる全員が、<br class="sp">同じ情報を</h2><p>役割ごとにアカウントを分けて、できる操作を絞れます。</p></div>
     <div class="roles">
@@ -282,7 +309,7 @@
 </section>
 
 <!-- 安心・用意するもの -->
-<section class="block" id="safe">
+<section class="block alt" id="safe">
   <div class="wrap two-col">
     <div class="reveal">
       <div class="sec-title left"><p class="eyebrow">SECURITY</p><h2>安心して使える設計</h2></div>
@@ -305,7 +332,7 @@
 </section>
 
 <!-- 料金・使ってみたい -->
-<section class="block alt" id="pricing">
+<section class="block" id="pricing">
   <div class="wrap">
     <div class="sec-title reveal"><p class="eyebrow">PRICING</p><h2>料金</h2></div>
     <div class="plans reveal only-open">
@@ -365,7 +392,7 @@
 </section>
 
 <!-- よくある質問 -->
-<section class="block" id="faq">
+<section class="block alt" id="faq">
   <div class="wrap narrow">
     <div class="sec-title reveal"><p class="eyebrow">FAQ</p><h2>よくある質問</h2></div>
     <div class="faq reveal">

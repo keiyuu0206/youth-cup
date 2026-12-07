@@ -340,3 +340,8 @@
 - API：GET /api/team-report/:tok、POST …/me・…/join・…/report（どれも idToken を LINE に問い合わせて確認）。本部：GET/POST /api/admin/tournaments/:id/team-report（on・reissue・approval）、POST /api/admin/team-reporters/:rid（ok・denied・remove）。運営者も使える（OPERATOR_ADMIN）。
 - 画面：管理画面ダッシュボード右の「共有」、スマートフォンの運営タブ（許可待ちがあるとタブに件数、パネルが上に出る）。
 - 手元の確認：wrangler dev に --var LINE_DEBUG:1 を付けると idToken "debug:<番号>:<名前>" で通る（本番では設定しない）。
+
+## LP（販売用）：LINEで結果報告のセクションを追加（2026-12-08）
+- #line-report（NEW・LINE）を「当日」の次に追加。画像 m/tr_list・tr_approve・tr_panel（600×560）。以降のセクションは alt を交互に付け直し。
+- 当日の箇条書き（選んでずらす・TM・試合中の色・スマホの運営画面）、報告リンクの説明（LINEの名前とアイコン）、SNS（投稿・ストーリー・リール、トーナメント表・参加チームの画像を追加）、保護者（最終順位タブ）を更新。
+- 販売用で LINE の機能を使うには wrangler.sales.jsonc の vars に LIFF_ID（cup.infinex.cloud/rep を入口にした LIFF）が必要。
