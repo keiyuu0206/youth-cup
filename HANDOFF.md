@@ -345,3 +345,4 @@
 - #line-report（NEW・LINE）を「当日」の次に追加。画像 m/tr_list・tr_approve・tr_panel（600×560）。以降のセクションは alt を交互に付け直し。
 - 当日の箇条書き（選んでずらす・TM・試合中の色・スマホの運営画面）、報告リンクの説明（LINEの名前とアイコン）、SNS（投稿・ストーリー・リール、トーナメント表・参加チームの画像を追加）、保護者（最終順位タブ）を更新。
 - 販売用で LINE の機能を使うには wrangler.sales.jsonc の vars に LIFF_ID（cup.infinex.cloud/rep を入口にした LIFF）が必要。
+- 販売用の LIFF_ID：2013048264-7GGSKv4p（チャネル 2013048264・INFINEX 用。入口 https://cup.infinex.cloud/rep）。wrangler.sales.jsonc に keep_vars:true も追加。

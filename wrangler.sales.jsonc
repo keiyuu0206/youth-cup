@@ -18,6 +18,9 @@
   "assets": { "directory": "./manuals", "binding": "ASSETS" },
   "routes": [{ "pattern": "cup.infinex.cloud", "custom_domain": true }],
   // 販売用の目印（料金プランなど販売用だけの機能の切り替えに使う）
-  "vars": { "EDITION": "sales" },
+  // LIFF_ID：LINEの中で開く結果報告（入口は https://cup.infinex.cloud/rep。チャネルは INFINEX 用）
+  "vars": { "EDITION": "sales", "LIFF_ID": "2013048264-7GGSKv4p" },
+  // ダッシュボードで設定した変数を、デプロイで消さない
+  "keep_vars": true,
   "observability": { "enabled": true }
 }
