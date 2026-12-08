@@ -22,7 +22,9 @@ async function route() {
   shownUrl = location.href;
   const path = location.pathname.replace(/\/+$/, '') || '/';
   document.body.classList.remove('has-bottom-nav');
-  const navigate = (to) => { history.pushState(null, '', to); route(); window.scrollTo(0, 0); };
+  // 一番上へ戻すのは、次の画面を描いたあと。先に戻すと、読み込みの間だけ前の画面（大会の一覧など）の先頭が見えて、
+  // 別の大会を選んだように見えてしまう
+  const navigate = async (to) => { history.pushState(null, '', to); await route(); window.scrollTo(0, 0); };
   try {
     if (path.startsWith('/admin')) {
       const { admin } = await import('./web-admin.js');
