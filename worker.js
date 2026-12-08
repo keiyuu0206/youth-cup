@@ -1823,7 +1823,8 @@ route('POST', '/api/admin/tournaments/:id/categories', async ({ req, env, db, pa
   const given = b.config || {};
   const cfg = normalizeConfig({ ...given, dayDates: Array.isArray(given.dayDates) && given.dayDates.length ? given.dayDates : Number(given.dayCount) > 1 ? [] : dates });
   const count = await db.prepare('SELECT COUNT(*) AS n FROM categories WHERE tournament_id = ?').bind(t.id).first();
-  if (planKey(env, user) && count.n >= 1) fail(402, CAT_MSG, { code: 'plan_limit', what: 'categories' });
+  // 1つの大会にカテゴリ（学年）は1つ（INFINITY用・販売用とも。すでに複数ある大会はそのまま使える）
+  if (count.n >= 1) fail(409, CAT_MSG, { code: 'one_category', what: 'categories' });
   const id = uid();
   await db.prepare('INSERT INTO categories (id, tournament_id, name, sort, config, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, t.id, String(b.name || 'U12'), count.n, JSON.stringify(cfg), now()).run();

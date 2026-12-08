@@ -347,3 +347,7 @@
 - 販売用で LINE の機能を使うには wrangler.sales.jsonc の vars に LIFF_ID（cup.infinex.cloud/rep を入口にした LIFF）が必要。
 - 販売用の LIFF_ID：2013048264-7GGSKv4p（チャネル 2013048264・INFINEX 用。入口 https://cup.infinex.cloud/rep）。wrangler.sales.jsonc に keep_vars:true も追加。
 - LPの画面写真を、仮想のチームロゴ付きで撮り直し（/home/claude/crests/gen.py で24チームのエンブレムを作成、/tmp/lp/seedlp.mjs でロゴ付きの大会を作る）。保護者の区画を「保護者も、監督・コーチも、自チームを選ぶだけ」に変更し、2画面（parent_pick → parent_my）にした。
+
+## 運営のスマホ画面で別の大会が開く件・カテゴリは1大会1つ（2026-12-08）
+- web-score.js：アドレスが /admin/t/<id> のときはその大会を開く（前に開いた score:tid より優先）。開いた大会に合わせてアドレスを書き換え、一覧では /admin に戻す。大会を切り替えるとき前の大会のデータを消す。
+- カテゴリの追加は INFINITY用・販売用とも1大会1つ（サーバーで止める。すでに複数ある大会はそのまま）。oneCategory() は常に true。大会のコピー・取り込みの制限は今まで通り（販売用だけ）。

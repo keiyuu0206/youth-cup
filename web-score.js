@@ -31,6 +31,7 @@ export async function scoreApp(root, me) {
   // ---------- 大会の一覧 ----------
   async function list() {
     if (st.stop) { st.stop(); st.stop = null; }
+    if (location.pathname !== '/admin') history.replaceState(null, '', '/admin');
     const { tournaments: all } = await api('GET', '/api/score/tournaments');
     const tournaments = all.filter((t) => t.ready !== false);
     const drafts = all.filter((t) => t.ready === false);
@@ -47,7 +48,10 @@ export async function scoreApp(root, me) {
 
   // ---------- 大会の画面 ----------
   async function open(tid) {
+    if (st.tid !== tid) { st.data = null; st.catId = null; } // 前の大会の表示を引き継がない
     st.tid = tid; store.set('score:tid', tid); st.rev = null;
+    // アドレスも開いた大会に合わせる（再読み込み・運営者モードの切り替えで別の大会が開かないように）
+    if (location.pathname !== `/admin/t/${tid}`) history.replaceState(null, '', `/admin/t/${tid}`);
     if (!(await load())) return;
     draw();
     // 自動更新はしない。最新の情報は「更新」ボタン（取得した時刻つき）で読み込む
@@ -443,5 +447,9 @@ export async function scoreApp(root, me) {
     });
   }
 
-  if (st.tid) await open(st.tid); else await list();
+  // アドレスに大会が入っているとき（管理画面から運営者モードに切り替えたときなど）は、その大会を開く。
+  // 前に開いた大会（score:tid）を先に開くと、一瞬（または そのまま）別の大会が表示されてしまうため
+  const fromPath = location.pathname.match(/^\/admin\/t\/([^/?#]+)/);
+  if (fromPath) await open(decodeURIComponent(fromPath[1]));
+  else if (st.tid) await open(st.tid); else await list();
 }

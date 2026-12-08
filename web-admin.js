@@ -582,7 +582,7 @@ async function goPortal() {
 const ymd = (iso) => (iso ? formatDate(String(iso).slice(0, 10)) : '');
 let PLAN = null; // 販売用：団体の料金プラン（{ key, label, tournaments, maxTournaments, maxTeams }）
 // 販売用は「1つの大会＝1カテゴリ」（全体管理者は対象外）
-const oneCategory = () => SALES && ME && ME.role !== 'super';
+const oneCategory = () => true; // 1つの大会にカテゴリ（学年）は1つ（INFINITY用・販売用とも）
 const emailUser = () => !!(SALES && ME && ME.role === 'region' && String(ME.login_id || '').includes('@'));
 
 function changePassword() {
