@@ -184,6 +184,7 @@ async function ensureSchema(db) {
   await addCol('matches', 'reported_pic', 'TEXT');
   // 販売用：Stripe の契約（月額）。解約予定日・期間の終わりは表示用
   for (const col of ['stripe_customer_id', 'stripe_subscription_id', 'sub_status', 'period_end', 'cancel_at']) await addCol('users', col, 'TEXT');
+  await addCol('users', 'stripe_live', 'TEXT'); // Stripe の本番（'1'）とテスト（それ以外）のどちらで作った顧客か
   await db.prepare('CREATE TABLE IF NOT EXISTS stripe_events (id TEXT PRIMARY KEY, received_at TEXT NOT NULL)').run();
   // 販売用：招待リンク（システム管理者が発行。24時間・1人だけ。リンクはハッシュで保存）
   await db.prepare(`CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, note TEXT, created_at TEXT NOT NULL, expires_at INTEGER NOT NULL,
@@ -990,6 +991,10 @@ async function applySubscription(db, uid, sub, deleted = false) {
     .bind(plan === null ? u.plan : plan, sub.id || u.stripe_subscription_id, status, periodEnd, SUB_ENDED.includes(status) ? null : cancelAt, now(), uid).run();
 }
 
+// 本番の鍵か（sk_live / rk_live）。テストで作った顧客は本番では使えないので、取り違えないようにする
+const stripeLive = (env) => /^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY || '');
+const sameStripeMode = (env, u) => (u.stripe_live === '1') === stripeLive(env);
+
 // 有料プランの申し込み：Stripe の支払い画面（Checkout）の URL を返す
 route('POST', '/api/billing/checkout', async ({ env, db, url, user }) => {
   if (!isSales(env)) fail(404, 'APIが見つかりません');
@@ -1014,7 +1019,7 @@ route('POST', '/api/billing/checkout', async ({ env, db, url, user }) => {
     'subscription_data[metadata][uid]': u.id,
   };
   // 解約後の再開は同じ顧客で（支払いの履歴を1つにまとめる）
-  if (u.stripe_customer_id) params.customer = u.stripe_customer_id;
+  if (u.stripe_customer_id && sameStripeMode(env, u)) params.customer = u.stripe_customer_id;
   else if (EMAIL_RE.test(u.login_id)) params.customer_email = u.login_id;
   const s = await stripeApi(env, 'POST', '/checkout/sessions', params);
   return json({ url: s.url });
@@ -1024,8 +1029,9 @@ route('POST', '/api/billing/checkout', async ({ env, db, url, user }) => {
 route('POST', '/api/billing/portal', async ({ env, db, url, user }) => {
   if (!isSales(env)) fail(404, 'APIが見つかりません');
   if (user.role !== 'region') fail(403, '団体の管理者だけが使えます');
-  const u = await db.prepare('SELECT stripe_customer_id FROM users WHERE id = ?').bind(user.id).first();
+  const u = await db.prepare('SELECT stripe_customer_id, stripe_live FROM users WHERE id = ?').bind(user.id).first();
   if (!billingReady(env) || !u || !u.stripe_customer_id) fail(409, 'お支払いの記録がありません');
+  if (!sameStripeMode(env, u)) fail(409, 'お試し（テスト）のときのお支払いの記録のため、開けません');
   const s = await stripeApi(env, 'POST', '/billing_portal/sessions', { customer: u.stripe_customer_id, return_url: `${url.origin}/admin` });
   return json({ url: s.url });
 }, 'admin');
@@ -1061,8 +1067,8 @@ route('POST', '/api/stripe/webhook', async ({ req, env, db }) => {
       const customer = typeof o.customer === 'string' ? o.customer : o.customer && o.customer.id;
       const subId = typeof o.subscription === 'string' ? o.subscription : o.subscription && o.subscription.id;
       if (uid && customer && await db.prepare('SELECT id FROM users WHERE id = ?').bind(uid).first()) {
-        await db.prepare('UPDATE users SET stripe_customer_id = ?, stripe_subscription_id = ?, plan = ?, sub_status = ?, updated_at = ? WHERE id = ?')
-          .bind(customer, subId || null, 'paid', 'active', now(), uid).run();
+        await db.prepare('UPDATE users SET stripe_customer_id = ?, stripe_subscription_id = ?, plan = ?, sub_status = ?, stripe_live = ?, updated_at = ? WHERE id = ?')
+          .bind(customer, subId || null, 'paid', 'active', ev.livemode ? '1' : '0', now(), uid).run();
         if (subId && env.STRIPE_SECRET_KEY) {
           try { await applySubscription(db, uid, await stripeApi(env, 'GET', `/subscriptions/${encodeURIComponent(subId)}`)); } catch { /* 後の契約の通知で直る */ }
         }
@@ -1072,7 +1078,7 @@ route('POST', '/api/stripe/webhook', async ({ req, env, db }) => {
       const u = (meta.uid && await db.prepare('SELECT id FROM users WHERE id = ?').bind(meta.uid).first())
         || (customer && await db.prepare('SELECT id FROM users WHERE stripe_customer_id = ?').bind(customer).first());
       if (u) {
-        if (customer) await db.prepare('UPDATE users SET stripe_customer_id = COALESCE(stripe_customer_id, ?) WHERE id = ?').bind(customer, u.id).run();
+        if (customer) await db.prepare('UPDATE users SET stripe_customer_id = COALESCE(stripe_customer_id, ?), stripe_live = COALESCE(stripe_live, ?) WHERE id = ?').bind(customer, ev.livemode ? '1' : '0', u.id).run();
         await applySubscription(db, u.id, o, ev.type === 'customer.subscription.deleted');
       }
     }
@@ -1124,7 +1130,8 @@ route('POST', '/api/admin/orgs/:uid/delete', async ({ req, env, db, params, user
   if (activeSub) {
     if (b.cancelSubscription !== true) fail(409, '有料プランの契約中です。契約の解約にも同意してから削除してください');
     if (!billingReady(env)) fail(503, 'Stripe の設定がないため、契約を解約できません');
-    await stripeApi(env, 'DELETE', `/subscriptions/${encodeURIComponent(u.stripe_subscription_id)}`);
+    // テストのときの契約は本番の鍵では解約できない（Stripe 側にもう無い）ので、解約せずに進める
+    if (sameStripeMode(env, u)) await stripeApi(env, 'DELETE', `/subscriptions/${encodeURIComponent(u.stripe_subscription_id)}`);
   }
   const tours = (await db.prepare('SELECT * FROM tournaments WHERE owner_id = ?').bind(u.id).all()).results;
   for (const t of tours) await deleteTournamentData(db, t);
