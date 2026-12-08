@@ -4,7 +4,7 @@ import { openSnsChooser } from './web-poster.js';
 import { PREFS, parseLine, buildIndex, matchRow, teamName, splitSuffix, normKey, looseKey } from './web-teammaster.js';
 import { openPrintDialog, printParking, periodText as printPeriod } from './web-print.js';
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
-import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts, periodLabel } from './web-ui.js';
 import { openReportLink } from './web-report.js';
 import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
 import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
@@ -1656,6 +1656,14 @@ async function tournamentView(root, id, navigate) {
       card('時刻を変えた試合', String(delay), null));
   }
 
+  // いま操作している大会：大会名を省略せずに大きく出す（似た名前の大会を取り違えて変更しないように）
+  function currentBanner(t) {
+    return h('section', { class: 'tv-current no-print', style: `--cat:${ageColor((data.categories[0] || {}).name || '', 0)}` },
+      h('div', { class: 'tv-current-label' }, 'いま操作している大会'),
+      h('div', { class: 'tv-current-name' }, catBadges(data.categories, { size: 'md', fallbackName: t.name }), h('strong', null, t.name)),
+      h('div', { class: 'tv-current-meta' }, stateBadge(t.status), h('span', null, periodLabel(t)), t.venue ? h('span', null, t.venue) : null));
+  }
+
   function render() {
     const t = data.tournament;
     const ages = data.categories.map((c) => c.name);
@@ -1663,8 +1671,9 @@ async function tournamentView(root, id, navigate) {
     const cat = data.categories.find((c) => c.id === st.catId);
     const editable = (t.status === 'draft' || t.status === 'published') && !isLocked();
     mount(root,
-      adminHeader([catBadges(data.categories, { size: 'sm', fallbackName: t.name }), t.name], navigate, true, t.status),
+      adminHeader([catBadges(data.categories, { size: 'sm', fallbackName: t.name }), h('span', { class: 'head-tname' }, t.name)], navigate, true, t.status),
       h('main', { class: 'wrap wide', style: { marginTop: '16px' } },
+        currentBanner(t),
         h('div', { class: 'admin-layout split' },
           foldAside(isOp() ? h('aside', { class: 'no-print' }, opPanel(t, cat), sharePanel(t), simple() ? null : lostPanel()) : h('aside', { class: 'no-print' }, readOnly(infoPanel(t)), statusPanel(t), modePanel(t), readOnly(refereePanel(t, cat)), sharePanel(t), isSuperUser() ? regionSharePanel(t) : null, outlinePanel(t), simple() ? null : readOnly(lostPanel()), readOnly(parkingPanel(t)), readOnly(sponsorPanel()), backupPanel(t))),
           h('div', null,

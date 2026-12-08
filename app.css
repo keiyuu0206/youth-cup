@@ -2450,3 +2450,15 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .acc-scope summary { cursor: pointer; list-style: none; }
 .acc-scope summary::-webkit-details-marker { display: none; }
 .acc-scope ul { margin: 6px 0 0; padding-left: 1.2em; color: var(--ink-2); font-size: .82rem; line-height: 1.6; }
+/* 大会の画面：いま操作している大会（大会名を省略せずに） */
+.tv-current { position: relative; margin: 0 0 14px; padding: 12px 16px 12px 20px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.tv-current::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--cat, #0A0A0A); }
+.tv-current-label { font-size: .72rem; font-weight: 800; color: var(--ink-2); letter-spacing: .04em; }
+.tv-current-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 2px; }
+.tv-current-name strong { font-size: 1.25rem; font-weight: 900; line-height: 1.35; word-break: break-word; }
+.tv-current-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: .82rem; color: var(--ink-2); }
+/* スマホ：上の帯は幅が狭いので、大会の状態の札は下の「いま操作している大会」にまかせ、大会名に幅を回す */
+@media (max-width: 640px) {
+  .site-head h1:has(.head-tname) ~ .state-badge { display: none; }
+  .site-head h1 .head-tname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
