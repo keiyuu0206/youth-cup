@@ -526,7 +526,18 @@ export function tourCard(t, { onOpen, extra, dup } = {}) {
     draft ? null : h('span', { class: 'tc-go', 'aria-hidden': 'true' }, '›'),
   ];
   return draft ? h('div', { class: `tour-card s-${t.status} is-draft${dup ? ' is-dup' : ''}`, 'aria-disabled': 'true' }, body)
-    : h('button', { class: `tour-card s-${t.status}${dup ? ' is-dup' : ''}`, type: 'button', onclick: onOpen }, body);
+    : h('button', { class: `tour-card s-${t.status}${dup ? ' is-dup' : ''}`, type: 'button', onclick: (e) => {
+      // 押した大会がどれか、すぐに分かるように：押したカードに「開いています…」、ほかのカードは薄くして押せなくする
+      const btn = e.currentTarget;
+      if (btn.classList.contains('is-opening')) return;
+      const list = btn.closest('.tour-list');
+      if (list) list.querySelectorAll('.tour-card').forEach((c) => { if (c !== btn) c.classList.add('is-dim'); });
+      btn.classList.add('is-opening'); btn.setAttribute('aria-busy', 'true');
+      const go = btn.querySelector('.tc-go'); if (go) go.textContent = '開いています…';
+      // 開けなかったとき（通信の失敗など）は元に戻す
+      setTimeout(() => { if (btn.isConnected) { btn.classList.remove('is-opening'); btn.removeAttribute('aria-busy'); if (go) go.textContent = '›'; if (list) list.querySelectorAll('.is-dim').forEach((c) => c.classList.remove('is-dim')); } }, 15000);
+      onOpen && onOpen(e);
+    } }, body);
 }
 
 // 会場の地図（Googleマップ）：住所があれば住所で、無ければ会場名で探す

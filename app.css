@@ -2427,3 +2427,7 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .tr-mem img, .tr-mem .tr-noimg { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; background: #06C755; }
 .tr-mem > div { flex: 1; min-width: 0; line-height: 1.35; }
 .tr-mem .row { flex: none; gap: 6px; }
+/* 大会の一覧：押した大会を開いている間 */
+.tour-card.is-opening { outline: 3px solid #0A0A0A; outline-offset: 2px; }
+.tour-card.is-opening .tc-go { font-size: .8rem; font-weight: 800; white-space: nowrap; }
+.tour-list .tour-card.is-dim { opacity: .4; pointer-events: none; }
