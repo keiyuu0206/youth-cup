@@ -993,14 +993,62 @@ async function scorersView(root, navigate) {
   const agesOf = (t) => (t.categories || []).map((c) => c.name);
   const tName = Object.fromEntries(tournaments.map((t) => [t.id, `${agesOf(t).length ? `【${agesOf(t).join('・')}】` : ''}${t.name}${t.date ? `（${formatDate(t.date)}）` : ''}`]));
   const fmt = (iso) => (iso ? formatDate(iso.slice(0, 10)) : '未ログイン');
-  const scopeText = (sc) => (sc.scope && sc.scope.length ? sc.scope.map((id) => tName[id] || (sc.scope_names || {})[id] || '（削除された大会）').join('、') : 'すべての大会');
+  const scopeNames = (sc) => sc.scope.map((id) => tName[id] || (sc.scope_names || {})[id] || '（削除された大会）');
+  // 担当の表示：すべてなら「すべての大会」、多いときは件数だけ出して、押すと一覧が開く
+  const scopeView = (sc) => {
+    if (!sc.scope || !sc.scope.length) return h('div', { class: 'acc-name' }, '担当：', h('b', null, 'すべての大会'));
+    const names = scopeNames(sc);
+    if (names.length <= 2) return h('div', { class: 'acc-name' }, `担当：${names.join('、')}`);
+    const out = tournaments.filter((t) => !sc.scope.includes(t.id)).map((t) => tName[t.id]);
+    return h('details', { class: 'acc-scope' }, h('summary', null, '担当：', h('b', null, `${names.length}大会`),
+      out.length && out.length <= 3 ? h('span', null, `（担当外：${out.join('、')}）`) : null, h('span', { class: 'muted' }, '　押すと一覧')),
+      h('ul', null, names.map((n) => h('li', null, n))));
+  };
   const reload = () => scorersView(root, navigate);
-  const scopePicker = (f) => h('div', null,
-    h('div', { class: 'small', style: { fontWeight: 700, color: 'var(--ink-2)' } }, '担当する大会（選ばなければ、すべての大会）'),
-    tournaments.length ? h('div', { class: 'scope-list' }, tournaments.map((t) => h('label', { class: 'check' },
-      h('input', { type: 'checkbox', checked: f.tournament_ids.includes(t.id), onchange: (e) => { f.tournament_ids = e.target.checked ? [...f.tournament_ids, t.id] : f.tournament_ids.filter((x) => x !== t.id); } }),
-      catBadges(t.categories, { size: 'md', fallbackName: t.name }), `${t.name}（${t.date ? formatDate(t.date) : '日付未定'}）`, t.status === 'draft' ? h('span', { class: 'tag', style: { marginLeft: '6px' } }, '準備中：公開すると担当者の画面で開けます') : null))) : h('p', { class: 'muted small' }, '大会がまだありません'),
-    f.others && f.others.length ? h('p', { class: 'muted small', style: { margin: '6px 0 0' } }, `ほかの管理者が割り当てた大会（そのまま残ります）：${f.others.join('、')}`) : null);
+  // 担当する大会：最初はすべてにチェックが入っている。外したい大会だけチェックを外す。
+  // すべてにチェックが入っているときは「すべての大会」（これから作る大会も担当）として保存する
+  const allIds = tournaments.map((t) => t.id);
+  const scopePicker = (f) => {
+    const box = h('div', { class: 'scope-pick' });
+    let q = '';
+    let showDone = false;
+    const draw = () => {
+      const on = new Set(f.tournament_ids);
+      const allOn = allIds.every((id) => on.has(id));
+      const k = q.normalize('NFKC').toLowerCase();
+      const hit = (t) => !k || `${t.name} ${(t.categories || []).map((c) => c.name).join(' ')}`.normalize('NFKC').toLowerCase().includes(k);
+      const sorted = sortByState(tournaments).filter(hit);
+      const active = sorted.filter((t) => t.status !== 'finished');
+      const done = sorted.filter((t) => t.status === 'finished');
+      const row = (t) => h('label', { class: `scope-row${on.has(t.id) ? ' is-on' : ''}` },
+        h('input', { type: 'checkbox', checked: on.has(t.id), onchange: (e) => {
+          f.tournament_ids = e.target.checked ? [...new Set([...f.tournament_ids, t.id])] : f.tournament_ids.filter((x) => x !== t.id); draw();
+        } }),
+        h('span', { class: 'scope-main' },
+          h('span', { class: 'scope-name' }, catBadges(t.categories, { size: 'sm', fallbackName: t.name }), h('b', null, t.name)),
+          h('span', { class: 'scope-meta' }, stateBadge(t.status), t.date ? formatDate(t.date) : '日付未定')));
+      mount(box,
+        h('div', { class: 'scope-top' },
+          h('div', null, h('b', null, '担当する大会'),
+            h('div', { class: 'muted small' }, allOn ? 'すべての大会を担当します（これから作る大会も含みます）。担当させない大会はチェックを外してください。' : `${on.size}大会を担当します。チェックを入れた大会だけ操作できます。`)),
+          h('div', { class: 'row', style: { gap: '4px', flex: 'none' } },
+            allOn ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { f.tournament_ids = [...allIds]; draw(); } }, 'すべてにチェック'),
+            on.size ? h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { f.tournament_ids = []; draw(); } }, 'すべて外す') : null)),
+        tournaments.length > 8 ? h('input', { type: 'search', placeholder: '大会名・カテゴリで探す', value: q, 'aria-label': '大会を探す', oninput: (e) => { q = e.target.value; const c = e.target.selectionStart; draw(); const el = box.querySelector('input[type=search]'); if (el) { el.focus(); el.setSelectionRange(c, c); } } }) : null,
+        tournaments.length ? h('div', { class: 'scope-list' },
+          active.map(row),
+          done.length ? h('button', { class: 'link-btn scope-more', type: 'button', onclick: () => { showDone = !showDone; draw(); } }, showDone ? `終了した大会を隠す（${done.length}）` : `終了した大会を表示（${done.length}）`) : null,
+          showDone || k ? done.map(row) : null,
+          !active.length && !done.length ? h('p', { class: 'muted small', style: { margin: '6px' } }, '見つかりません') : null)
+          : h('p', { class: 'muted small' }, '大会がまだありません'),
+        f.others && f.others.length ? h('p', { class: 'muted small', style: { margin: '6px 0 0' } }, `ほかの管理者が割り当てた大会（そのまま残ります）：${f.others.join('、')}`) : null);
+    };
+    draw();
+    return box;
+  };
+  // 保存する担当：すべてにチェックなら「すべての大会」（空）
+  const scopeToSave = (f) => (allIds.length && allIds.every((id) => f.tournament_ids.includes(id)) && !(f.otherIds && f.otherIds.length)
+    ? [] : [...f.tournament_ids, ...(f.otherIds || [])]);
   const ROLE = { scorer: 'スコア管理者', operator: '大会運営者' };
   const ROLE_DESC = {
     scorer: 'スコア（試合結果）の登録に特化した権限です。結果の入力ができます。確定済みの結果の修正や、設定・チーム・日程の変更はできません。',
@@ -1012,7 +1060,7 @@ async function scorersView(root, navigate) {
       actions: [{ label: '閉じる', kind: 'btn-ghost' }, { label: '案内文をコピー', kind: 'btn-primary', onClick: async () => { await copyText(text); toast('コピーしました'); return true; } }] });
   };
   const edit = (sc) => {
-    const f = { login_id: '', name: sc ? sc.name : '', password: sc ? '' : genPassword(), tournament_ids: sc ? (sc.scope || []).filter((x) => tName[x] || (sc.scope_names || {})[x]) : [], others: sc ? (sc.scope || []).filter((x) => !tName[x] && (sc.scope_names || {})[x]).map((x) => sc.scope_names[x]) : [], role: sc ? sc.role || 'scorer' : 'scorer' };
+    const f = { login_id: '', name: sc ? sc.name : '', password: sc ? '' : genPassword(), tournament_ids: sc && sc.scope && sc.scope.length ? sc.scope.filter((x) => tName[x]) : [...allIds], others: sc ? (sc.scope || []).filter((x) => !tName[x] && (sc.scope_names || {})[x]).map((x) => sc.scope_names[x]) : [], otherIds: sc ? (sc.scope || []).filter((x) => !tName[x] && (sc.scope_names || {})[x]) : [], role: sc ? sc.role || 'scorer' : 'scorer' };
     const pw = h('input', { type: 'text', value: f.password, oninput: (e) => { f.password = e.target.value; } });
     const desc = h('p', { class: 'muted small', style: { margin: 0 } }, ROLE_DESC[f.role]);
     modal({
@@ -1028,10 +1076,10 @@ async function scorersView(root, navigate) {
         scopePicker(f),
         desc),
       actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: sc ? '保存' : '発行する', kind: 'btn-primary', onClick: async () => {
-        if (sc && sc.scope && sc.scope.length && !f.tournament_ids.length
-          && !(await confirmDialog('すべての大会の担当にします', '担当する大会が選ばれていないため、このアカウントはすべての大会を操作できるようになります。よろしいですか。', 'すべての大会にする'))) return true;
-        const res = sc ? await run(() => api('PATCH', `/api/admin/scorers/${sc.id}`, { name: f.name, tournament_ids: f.tournament_ids }), '保存しました')
-          : await run(() => api('POST', '/api/admin/scorers', f));
+        if (!f.tournament_ids.length && !(f.others && f.others.length)) { toast('担当する大会を1つ以上選んでください', true); return true; }
+        const ids = scopeToSave(f);
+        const res = sc ? await run(() => api('PATCH', `/api/admin/scorers/${sc.id}`, { name: f.name, tournament_ids: ids }), '保存しました')
+          : await run(() => api('POST', '/api/admin/scorers', { ...f, tournament_ids: ids }));
         if (!res) return true;
         if (!sc) issued(f.login_id.trim().toLowerCase(), f.password, f.role);
         reload();
@@ -1065,7 +1113,7 @@ async function scorersView(root, navigate) {
             h('div', null,
               h('div', { class: 'acc-region' }, sc.name, h('span', { class: `tag${sc.role === 'operator' ? ' shared' : ''}` }, ROLE[sc.role] || 'スコア管理者'), sc.active ? null : h('span', { class: 'tag' }, '停止中')),
               h('div', { class: 'acc-name muted' }, `ID：${sc.login_id}${isSuperUser() ? `　発行：${sc.parent_region || sc.parent_name}` : ''}　最終ログイン：${fmt(sc.last_login_at)}`),
-              h('div', { class: 'acc-name' }, `担当：${scopeText(sc)}`)),
+              scopeView(sc)),
             h('div', { class: 'row', style: { gap: '4px' } },
               h('button', { class: 'btn btn-sm', type: 'button', onclick: () => edit(sc) }, '編集'),
               h('button', { class: 'btn btn-sm', type: 'button', onclick: () => reset(sc) }, 'パスワード再設定'),

@@ -2431,3 +2431,22 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .tour-card.is-opening { outline: 3px solid #0A0A0A; outline-offset: 2px; }
 .tour-card.is-opening .tc-go { font-size: .8rem; font-weight: 800; white-space: nowrap; }
 .tour-list .tour-card.is-dim { opacity: .4; pointer-events: none; }
+/* 担当する大会の選択（大会運営者・スコア管理者の発行） */
+.scope-pick { display: grid; gap: 8px; }
+.scope-top { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.scope-pick .scope-list { gap: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); max-height: 46vh; }
+.scope-row { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--line); cursor: pointer; }
+.scope-row:first-child { border-top: 0; }
+.scope-row:not(.is-on) { opacity: .55; }
+.scope-row input { flex: none; width: 20px; height: 20px; }
+.scope-main { display: grid; gap: 2px; min-width: 0; }
+.scope-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.scope-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scope-name .age-badges { flex: none; }
+.scope-meta { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--ink-2); }
+.scope-meta .state-badge { font-size: .7rem; padding: 1px 7px; }
+.scope-more { padding: 9px 12px; border-top: 1px solid var(--line); text-align: left; width: 100%; }
+.acc-scope { font-size: .88rem; }
+.acc-scope summary { cursor: pointer; list-style: none; }
+.acc-scope summary::-webkit-details-marker { display: none; }
+.acc-scope ul { margin: 6px 0 0; padding-left: 1.2em; color: var(--ink-2); font-size: .82rem; line-height: 1.6; }
