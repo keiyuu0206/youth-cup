@@ -368,3 +368,4 @@
 - LP：「自動でできる」→「簡単にできる」（ヒーロー・説明・チェック・かんたん作成の区画・description/og）。ヒーローの大会要項は全文の縦長画像（hero_youkou 600×1980）を .phone-scroll で画面内をゆっくり上下に流す（object-position のアニメーション、動きを減らす設定では止める）。lp.css?v=7。
 - LP：保護者・監督・コーチの区画をヒーローのすぐ下へ（その下に利用シーン）。大会要項の画面はスクロールをやめ、上からスマホの画面の比率で切り取った静止画に（地図は写らない）。lp.css?v=8。
 - LP：INFINITY FOOTBALL CLUB の表示（Supported by の区画・エンブレム画像 m/infinity.png・準備中の © 表記）を削除。許可が出たら git の履歴から戻す。
+- LPの資料の画像（pdf_schedule・star・bracket・outline・parking）を、INFINITY の名前が出ない例の大会で作り直し。og.png も新しい見出しで作り直し（/home/claude/og/og.html）。
