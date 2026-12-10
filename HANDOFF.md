@@ -367,3 +367,4 @@
 - LPのヒーローを「組合せも、大会要項も、自動でできる。」に変更（WordやExcelで作っていた資料が自動で、を訴求）。画面は hero_kumi（組合せ・日程表）＋ hero_youkou（大会要項）、間は「＋」（.duo-plus）。description/og も合わせて変更。lp.css?v=6。
 - LP：「自動でできる」→「簡単にできる」（ヒーロー・説明・チェック・かんたん作成の区画・description/og）。ヒーローの大会要項は全文の縦長画像（hero_youkou 600×1980）を .phone-scroll で画面内をゆっくり上下に流す（object-position のアニメーション、動きを減らす設定では止める）。lp.css?v=7。
 - LP：保護者・監督・コーチの区画をヒーローのすぐ下へ（その下に利用シーン）。大会要項の画面はスクロールをやめ、上からスマホの画面の比率で切り取った静止画に（地図は写らない）。lp.css?v=8。
+- LP：INFINITY FOOTBALL CLUB の表示（Supported by の区画・エンブレム画像 m/infinity.png・準備中の © 表記）を削除。許可が出たら git の履歴から戻す。
