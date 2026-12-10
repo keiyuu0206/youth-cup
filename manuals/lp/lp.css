@@ -374,3 +374,5 @@ html.is-open .soon-pill.only-open { display: inline-flex !important; }
 .phone-scroll img { width: 100%; height: auto; aspect-ratio: 600 / 1298; object-fit: cover; object-position: 50% 0; animation: youkou-scroll 18s ease-in-out infinite; }
 @keyframes youkou-scroll { 0%, 14% { object-position: 50% 0; } 50%, 64% { object-position: 50% 100%; } 100% { object-position: 50% 0; } }
 @media (prefers-reduced-motion: reduce) { .phone-scroll img { animation: none; } }
+/* 利用シーンは保護者の区画の下に移したので、上にも余白 */
+.scenes { padding-top: 40px; }
