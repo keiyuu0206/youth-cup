@@ -370,3 +370,7 @@ html.is-open .soon-pill.only-open { display: inline-flex !important; }
 .duo-plus span { animation: none; }
 .duo-plus span::before { content: '＋'; width: auto; height: auto; border: 0; transform: none; font-weight: 900; font-size: 24px; line-height: 1; color: var(--accent-ink); }
 @media (max-width: 600px) { .duo-plus span::before { font-size: 17px; border: 0; } }
+/* ヒーロー：大会要項はスマホの画面の中でゆっくりスクロールさせる（画面の大きさに合わせて切り取り、上下に流す） */
+.phone-scroll img { width: 100%; height: auto; aspect-ratio: 600 / 1298; object-fit: cover; object-position: 50% 0; animation: youkou-scroll 18s ease-in-out infinite; }
+@keyframes youkou-scroll { 0%, 14% { object-position: 50% 0; } 50%, 64% { object-position: 50% 100%; } 100% { object-position: 50% 0; } }
+@media (prefers-reduced-motion: reduce) { .phone-scroll img { animation: none; } }
