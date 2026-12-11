@@ -29,7 +29,7 @@ import { normalizeConfig, matchLength, matchLengthFor, courtName, dayOf, dayConf
 import { assignGroups, shuffle } from './grouping.js';
 import { generateCategory, applyTimes, planDelay, scheduleWarnings, lenOfSlots, gapOfSlots } from './schedule.js';
 import { evaluateCategory } from './standings.js';
-import { issueAdmin, readAdmin, hashPassword, verifyPassword, issueRelative, isRelative, rateLimit, clearRateLimit, safeEqual, cookie } from './auth.js';
+import { issueAdmin, readAdmin, getCookie, hashPassword, verifyPassword, issueRelative, isRelative, rateLimit, clearRateLimit, safeEqual, cookie } from './auth.js';
 
 // ---------- 共通 ----------
 
@@ -893,11 +893,24 @@ export default {
         await ensureSchema(env.DB);
         const d = await ensureDemo(env, env.DB);
         if (url.pathname === '/demo') return Response.redirect(new URL(`/t/${d.slug}`, url).toString(), 302);
-        return new Response(null, { status: 302, headers: { Location: `/admin/t/${d.id}`, 'Set-Cookie': await issueAdmin(env, d.opId, d.opVer, 6 * 3600), 'Cache-Control': 'no-store' } });
+        const hd = new Headers({ Location: `/admin/t/${d.id}`, 'Cache-Control': 'no-store' });
+        // ログイン中の方がデモを開いたら、元のログインを取っておき、デモを終えたときに戻す
+        const cur = await readAdmin(req, env);
+        if (cur && cur.uid !== d.opId && getCookie(req, 'adm')) hd.append('Set-Cookie', cookie('admprev', getCookie(req, 'adm'), 30 * 86400));
+        hd.append('Set-Cookie', await issueAdmin(env, d.opId, d.opVer, 6 * 3600));
+        return new Response(null, { status: 302, headers: hd });
       } catch (e) {
         console.error(e);
         return new Response('デモを開けませんでした。時間をおいてもう一度お試しください', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       }
+    }
+    // 紹介ページの「無料で始める」「ログイン」やメールのリンクから開いたときは、デモの運営モードを終える
+    if (isSales(env) && req.method === 'GET' && /^\/admin\/?$/.test(url.pathname) && ['signup', 'start', 'login', 'invite'].some((k) => url.searchParams.has(k)) && getCookie(req, 'adm')) {
+      try {
+        await ensureSchema(env.DB);
+        const sc = await leaveDemo(req, env, env.DB);
+        if (sc) return withCookies(await serveStatic(req, url), sc);
+      } catch (e) { console.error(e); }
     }
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, url);
     // チーム関係者向けの結果の登録（/api/rel/）は終了。データ（PINなど）は残し、操作だけを受け付けない
@@ -1376,7 +1389,11 @@ route('POST', '/api/auth/verify', async ({ req, env, db }) => {
   return json({ ok: true, created }, 200, { 'Set-Cookie': await issueAdmin(env, u.id, u.session_ver, EMAIL_SESSION_TTL) });
 });
 
-route('POST', '/api/admin/logout', async () => json({ ok: true }, 200, { 'Set-Cookie': cookie('adm', '', 0) }));
+route('POST', '/api/admin/logout', async ({ req, env, db }) => {
+  const sc = await leaveDemo(req, env, db);
+  if (sc) return withCookies(json({ ok: true, demo: true }), sc); // デモを終える（紹介ページへ戻る）
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie('adm', '', 0) });
+});
 
 route('GET', '/api/admin/me', async ({ req, env, db }) => {
   const user = await currentUser(req, env, db);
@@ -3172,6 +3189,21 @@ route('POST', '/api/admin/restore', async ({ req, env, db, user }) => {
 
 // ---------- デモ（販売用の紹介ページから誰でも触れる大会） ----------
 const DEMO_LOGIN = 'demo-operator';
+// デモの運営モードを終える：デモで開いていたら、デモの前のログイン（あれば）に戻す。デモでなければ null
+async function leaveDemo(req, env, db) {
+  const a = await readAdmin(req, env);
+  if (!a || a.uid === 'root') return null;
+  const u = await db.prepare('SELECT login_id FROM users WHERE id = ?').bind(a.uid).first();
+  if (!u || u.login_id !== DEMO_LOGIN) return null;
+  const prev = getCookie(req, 'admprev');
+  return [cookie('admprev', '', 0), prev ? cookie('adm', prev, 30 * 86400) : cookie('adm', '', 0)];
+}
+const withCookies = (res, list) => {
+  const r = new Response(res.body, res);
+  for (const c of list) r.headers.append('Set-Cookie', c);
+  r.headers.set('Cache-Control', 'no-store');
+  return r;
+};
 const DEMO_MSG = 'デモのため、変更はできません。実際の操作は、無料プランでお試しください';
 // デモ大会が無ければバックアップから作る。運営モード用のアカウント（パスワードは誰も知らない）も用意する
 async function ensureDemo(env, db) {

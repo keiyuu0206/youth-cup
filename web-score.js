@@ -25,7 +25,7 @@ export async function scoreApp(root, me) {
       isOp ? { label: 'パソコン表示', cls: 'sc-mini', onClick: () => { store.set('op:mobile', false); location.href = '/admin'; } } : null,
       { label: '使い方', cls: 'sc-mini', href: MANUALS.scorer.href },
       me.id === 'root' ? null : { label: 'パスワード変更', cls: 'sc-mini', onClick: changePassword },
-      { label: 'ログアウト', cls: 'sc-mini', onClick: async () => { await api('POST', '/api/admin/logout'); location.href = '/admin'; } },
+      { label: 'ログアウト', cls: 'sc-mini', onClick: async () => { const r = await api('POST', '/api/admin/logout'); location.href = r.demo ? '/' : '/admin'; } },
     ], `ログイン中：${me.name}（${isOp ? '大会運営者' : 'スコア管理者'}）`)));
 
   // ---------- 大会の一覧 ----------

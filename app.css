@@ -2466,3 +2466,4 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 8px 14px; background: #C8FF3D; color: #0A0C0B; font-size: .85rem; line-height: 1.5; text-align: center; }
 .demo-bar b { font-weight: 900; }
 .demo-bar a { color: #0A0C0B; font-weight: 800; }
+.demo-bar .demo-end { font: inherit; font-weight: 800; background: #0A0C0B; color: #C8FF3D; border: 0; border-radius: 999px; padding: 3px 12px; cursor: pointer; }

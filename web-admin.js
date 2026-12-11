@@ -409,7 +409,7 @@ function demoBanner() {
     h('b', null, 'デモの運営モード'),
     h('span', null, '画面は自由に触れますが、変更は保存されません。'),
     h('a', { href: '/demo', target: '_blank', rel: 'noopener' }, '保護者の画面'),
-    h('a', { href: '/' }, 'INFINEXのトップへ'));
+    h('button', { type: 'button', class: 'demo-end', onclick: async () => { await api('POST', '/api/admin/logout').catch(() => {}); location.href = '/'; } }, 'デモを終わる'));
   document.body.prepend(bar);
 }
 
@@ -562,7 +562,7 @@ function adminHeader(title, navigate, back, status) {
       isOp() ? { label: '使い方', href: MANUALS.scorer.href } : ME ? { label: 'マニュアル', onClick: openManuals } : null,
       isOp() ? { label: 'スマホ表示', onClick: () => { store.set('op:mobile', true); location.href = '/admin'; } } : null,
       ME && ME.id !== 'root' && !emailUser() ? { label: 'パスワード変更', onClick: changePassword } : null,
-      { label: 'ログアウト', onClick: async () => { await api('POST', '/api/admin/logout'); location.href = '/admin'; } },
+      { label: 'ログアウト', onClick: async () => { const r = await api('POST', '/api/admin/logout'); location.href = r.demo ? '/' : '/admin'; } },
     ], ME && emailUser() ? `ログイン中：${ME.name}（${ME.login_id}）` : ME ? `ログイン中：${OP_MODE ? '運営者モード・' : ''}${ME.role === 'super' ? SUPER() : ME.role === 'operator' ? '大会運営者' : ME.region || '地域管理者'}（${ME.id === 'root' ? ME.login_id : ME.name}）` : '')));
 }
 
