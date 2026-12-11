@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0A0C0B">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/lp/lp.css?v=12">
+<link rel="stylesheet" href="/lp/lp.css?v=13">
 </head>
 <body>
 <a class="skip" href="#main">本文へ移動</a>
@@ -27,12 +27,13 @@
       <span>INFINEX</span>
     </a>
     <nav class="nav-links" aria-label="ページ内のリンク">
-      <a href="#pain">課題</a><a href="#flow">解決の流れ</a><a href="#how">準備</a><a href="#matchday">当日の本部</a><a href="#parents">保護者・コーチ</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a>
+      <a href="#demo">デモ</a><a href="#pain">課題</a><a href="#flow">解決の流れ</a><a href="#matchday">当日の本部</a><a href="#features">機能</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a>
     </nav>
     <a class="nav-login only-open" href="/admin">ログイン</a>
     <a class="btn btn-primary btn-sm only-soon" href="#want">使ってみたい</a>
     <a class="btn btn-primary btn-sm only-open" href="/admin?signup=1">無料で始める</a>
   </div>
+  <nav class="nav-sub" aria-label="ページ内のリンク（スマホ）"><a href="#demo">デモ</a><a href="#flow">解決の流れ</a><a href="#features">機能</a><a href="#pricing">料金</a><a href="#faq">よくある質問</a></nav>
 </header>
 
 <main id="main">
@@ -57,7 +58,14 @@
       <div class="cta-row">
         <a class="btn btn-primary btn-lg only-soon" href="#want">使ってみたい！</a>
         <a class="btn btn-primary btn-lg only-open" href="/admin?signup=1">無料で始める</a>
-        <a class="btn btn-ghost btn-lg" href="#flow">流れを見る</a>
+        <a class="btn btn-ghost btn-lg" href="#demo">デモを触ってみる</a>
+      </div>
+      <div class="demo-box" id="demo">
+        <p class="demo-h"><span class="demo-badge">登録なしで触れるデモ</span><span class="nw">12チーム・3リーグ → </span><span class="nw">上位／下位トーナメントの大会</span></p>
+        <div class="demo-links">
+          <a class="demo-link" href="/demo" target="_blank" rel="noopener"><b>保護者・コーチの画面</b><span>日程・結果・順位表・トーナメント表・大会要項</span></a>
+          <a class="demo-link" href="/demo/op" target="_blank" rel="noopener"><b>本部の運営画面</b><span>結果の入力・時間の調整・棄権・PDF・SNS画像（変更は保存されません）</span></a>
+        </div>
       </div>
       <ul class="checks">
         <li>大会要項をPDFとスマホで配布</li>
@@ -356,28 +364,38 @@
         <p class="plan-name">無料プラン</p>
         <p class="plan-price">¥0</p>
         <ul>
-          <li>作成できる大会：<b>1件</b></li>
+          <li>作成できる大会：<b>1件</b>（1カテゴリ）</li>
           <li>チーム：<b>1大会10チーム</b>まで</li>
           <li>大会運営者5人・スコア管理者10人まで</li>
           <li>組み分け・日程・速報・要項・参加費と領収書など、すべての機能</li>
         </ul>
-        <p class="plan-note">次の大会は、今の大会をコピーして作れます（元の大会は削除されます）。</p>
+        <p class="plan-warn"><b>ご注意</b>無料プランで次の大会を作ると、<b>今の大会は結果・閲覧ページのURL・QRコードごと削除</b>されます（チームや設定はコピーで引き継げます）。大会を残しておきたい場合は、有料プランをご利用ください。</p>
         <a class="btn btn-ghost btn-lg" href="/admin?signup=1">無料で始める</a>
       </div>
       <div class="plan pro">
         <p class="plan-name">有料プラン</p>
         <p class="plan-price">¥1,000<small>／月（税込）</small></p>
         <ul>
-          <li>作成できる大会：<b>20件</b></li>
-          <li>チーム：<b>最大26ブロック・12面・4日間</b>の大会まで</li>
+          <li>作成できる大会：<b>20件</b>（カテゴリごとに1件）</li>
+          <li>チーム数：<b>上限なし</b>（最大26組・12面・4日間の範囲で組めます）</li>
           <li>大会運営者5人・スコア管理者10人まで</li>
           <li>無料プランのすべての機能</li>
         </ul>
-        <p class="plan-note">無料で登録したあと、管理画面からいつでも切り替えられます。解約もいつでもできます。</p>
+        <ul class="plan-terms">
+          <li>月額の<b>自動更新</b>です。無料で登録したあと、管理画面からいつでも切り替えられます</li>
+          <li>解約はいつでもできます。<b>解約した月の料金の返金・日割りはありません</b>（支払い済みの期間の終わりまで使えます）</li>
+          <li>解約後は、作成した大会の<b>閲覧と削除だけ</b>できます（保護者向けのページはそのまま見られます）</li>
+        </ul>
         <a class="btn btn-primary btn-lg" href="/admin?signup=1">無料で登録して始める</a>
       </div>
     </div>
-    <p class="plans-foot only-open">1つの大会につきカテゴリ（学年）は1つです。保護者・チームの方が料金を支払うことはありません。</p>
+    <div class="plans-example only-open">
+      <p class="pe-h"><span class="nw">大会の数え方：</span><b class="nw">カテゴリ（学年）ごとに1大会</b></p>
+      <div class="pe-row"><span class="pe-case">U8〜U12の5カテゴリを同じ日に開催</span><span class="pe-arrow" aria-hidden="true">→</span><span class="pe-count"><b>5大会</b>（有料プランなら、あと15大会作れます）</span></div>
+      <div class="pe-row"><span class="pe-case">U10だけの大会を年4回</span><span class="pe-arrow" aria-hidden="true">→</span><span class="pe-count"><b>4大会</b>（有料プラン。終わった大会を削除すると、その分また作れます）</span></div>
+      <div class="pe-row"><span class="pe-case">まず1カテゴリ・10チームで試す</span><span class="pe-arrow" aria-hidden="true">→</span><span class="pe-count"><b>無料プラン</b>で作れます</span></div>
+      <p class="muted small"><span class="nw">保護者・チームの方が</span><span class="nw">料金を支払うことはありません。</span></p>
+    </div>
     <div class="price reveal only-soon">
       <p class="soon-big">COMING SOON</p>
       <p>料金プランは近日公開予定です。<br>保護者・チームの方が料金を支払うことはありません。</p>
@@ -421,10 +439,12 @@
       <details><summary>領収書は紙でも渡せますか？</summary><p>A4に2・3・6枚ずつまとめて事前に印刷できます。当日その場で印刷する、QRを読み取ってもらう、LINEでリンクを送る、から選べます。</p></details>
       <details><summary>毎回チーム名を入力するのが大変です。</summary><p>一度登録したチームはチームマスタに貯まります。次の大会からは参加チーム一覧を貼り付けるだけで、名前・都道府県・ロゴが自動で入ります。似ている名前は候補から選べます。</p></details>
       <details><summary>前回の大会を使い回せますか？</summary><p>大会をコピーして新規作成できます。カテゴリの設定や要項を引き継ぎ、日付やチームだけ入れ替えればすぐに準備できます。</p></details>
+      <details><summary>申し込む前に、操作を試せますか？</summary><p>はい。このページの「登録なしで触れるデモ」から、12チーム・3リーグから上位・下位トーナメントへ進む大会を、保護者・コーチの画面と本部の運営画面の両方で触れます。運営画面のデモでは、変更は保存されません。</p></details>
+      <details class="only-open"><summary>U8〜U12の大会を同じ日に開くと、大会は何件になりますか？</summary><p>カテゴリ（学年）ごとに1大会として数えるので、5カテゴリなら5件です。有料プランは20件まで作れます。終わった大会を削除すれば、その分また作れます。</p></details>
       <details class="only-soon"><summary>料金はいくらですか？</summary><p>料金プランは近日公開予定です。このページの「使ってみたい！」を押していただくと、公開に向けた参考にさせていただきます。</p></details>
-      <details class="only-open"><summary>料金はいくらですか？</summary><p>大会1件・10チームまでは無料です。それ以上は有料プラン（月額1,000円・税込）で、大会を20件まで、最大12面・4日間の大会まで作れます。保護者・チームの方の料金はかかりません。</p></details>
+      <details class="only-open"><summary>料金はいくらですか？</summary><p>大会1件（1カテゴリ）・10チームまでは無料です。それ以上は有料プラン（月額1,000円・税込、毎月自動更新）で、大会を20件まで、チーム数の上限なし（最大26組・12面・4日間の範囲）で作れます。保護者・チームの方の料金はかかりません。</p></details>
       <details class="only-open"><summary>無料プランで次の大会を作るには？</summary><p>今の大会を削除して新しく作るか、今の大会をコピーして作ります。コピーするとチームや設定を引き継げますが、元の大会（結果・URL・QRコード）は削除されます。大会を残したい場合は、有料プランをご利用ください。</p></details>
-      <details class="only-open"><summary>解約するとどうなりますか？</summary><p>支払い済みの期間の終わりまでは、有料プランのまま使えます。その後は、作成済みの大会を見ることと削除だけができます。保護者向けのページはそのまま見られます。有料プランを再開すると、元どおり使えます。</p></details>
+      <details class="only-open"><summary>解約するとどうなりますか？</summary><p>解約した月の料金の返金・日割りはありませんが、支払い済みの期間の終わりまでは、有料プランのまま使えます。その後は、作成済みの大会を見ることと削除だけができます。保護者向けのページはそのまま見られます。有料プランを再開すると、元どおり使えます。</p></details>
       <details class="only-open"><summary>パスワードは必要ですか？</summary><p>主催者はパスワード不要です。登録したメールアドレスに届くリンクからログインします。一度ログインすると、30日間使わなかった場合を除いて、ログインしたままになります。当日の本部の方などには、IDとパスワードで使う「大会運営者」「スコア管理者」のアカウントを発行できます。</p></details>
     </div>
   </div>
@@ -448,6 +468,7 @@
   <div class="wrap foot-in">
     <a class="brand" href="#top"><img src="/favicon.svg" alt="" width="28" height="28"><span>INFINEX</span></a>
     <nav class="foot-links only-open" aria-label="規約など"><a href="/terms">利用規約</a><a href="/privacy">プライバシーポリシー</a><a href="/legal">特定商取引法に基づく表記</a><a href="mailto:support@infinex.cloud">お問い合わせ</a></nav>
+    <p class="muted small foot-op">運営：INFINEX　お問い合わせ：<a href="mailto:support@infinex.cloud">support@infinex.cloud</a></p>
     <p class="muted small">© INFINEX</p>
   </div>
 </footer>

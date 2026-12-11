@@ -22,6 +22,7 @@ import WEB_TEAMMASTER from './web-teammaster.js';
 import WEB_REPORT from './web-report.js';
 import WEB_FEE from './web-fee.js';
 import WEB_OPS from './web-ops.js';
+import DEMO_BUNDLE from './demo/demo-bundle.json'; // デモ大会（12チーム・3リーグ・上位/下位トーナメント）のバックアップ
 import SCHEMA_SQL from './schema.sql';
 import { normKey, normPref, splitPref, stripSuffix } from './teamnorm.js';
 import { normalizeConfig, matchLength, matchLengthFor, courtName, dayOf, dayConfig, slotTimes, toHHMM as hhmm } from './time.js';
@@ -300,6 +301,7 @@ async function currentUser(req, env, db) {
   const u = await db.prepare('SELECT * FROM users WHERE id = ?').bind(a.uid).first();
   if (!u || !u.active || u.session_ver !== a.ver) return null;
   const me = { id: u.id, role: u.role, name: u.name, region: u.region || '', login_id: u.login_id, plan: u.plan || null };
+  if (u.login_id === DEMO_LOGIN) me.demo = true; // デモの運営モード（見るだけ。変更は受け付けない）
   if (u.role === 'scorer' || u.role === 'operator') {
     // スコア管理者・大会運営者：発行した管理者が停止・削除されていたら使えない
     let parentRole = 'super';
@@ -885,6 +887,18 @@ export default {
         return new Response(req.method === 'HEAD' ? null : html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
       }
     }
+    // デモ（販売用）：/demo は保護者向けのページ、/demo/op は運営モード（変更不可）
+    if ((url.pathname === '/demo' || url.pathname === '/demo/op') && isSales(env) && req.method === 'GET') {
+      try {
+        await ensureSchema(env.DB);
+        const d = await ensureDemo(env, env.DB);
+        if (url.pathname === '/demo') return Response.redirect(new URL(`/t/${d.slug}`, url).toString(), 302);
+        return new Response(null, { status: 302, headers: { Location: `/admin/t/${d.id}`, 'Set-Cookie': await issueAdmin(env, d.opId, d.opVer, 6 * 3600), 'Cache-Control': 'no-store' } });
+      } catch (e) {
+        console.error(e);
+        return new Response('デモを開けませんでした。時間をおいてもう一度お試しください', { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
+    }
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, url);
     // チーム関係者向けの結果の登録（/api/rel/）は終了。データ（PINなど）は残し、操作だけを受け付けない
     if (url.pathname.startsWith('/api/rel/')) return json({ error: 'チーム関係者向けの結果の登録は終了しました。試合結果は大会本部で登録します。' }, 410);
@@ -907,6 +921,12 @@ export default {
           if (r.auth === 'admin' && user.role === 'scorer') fail(403, 'スコア管理者は、結果の承認だけを行えます');
           if (r.auth === 'admin' && user.role === 'operator' && !OPERATOR_ADMIN.some(([mt, re]) => mt === req.method && re.test(url.pathname))) {
             fail(403, '大会運営者は、スコアの登録・修正、SNS画像の出力、忘れ物の登録だけを行えます');
+          }
+          // デモの運営モード：画面は運営者と同じ。変更はすべて止める（ログアウトだけできる）
+          // （「確認する」だけの試し計算 dryRun は通す。何も保存されない）
+          if (user.demo && req.method !== 'GET' && url.pathname !== '/api/admin/logout') {
+            const peek = await req.clone().json().catch(() => null);
+            if (!(peek && peek.dryRun === true)) fail(403, DEMO_MSG, { code: 'demo' });
           }
           // 閲覧専用アカウント：全体管理者と同じ範囲を見られるが、変更は自分のパスワードだけ。アカウント情報は見せない
           if (user.role === 'viewer') {
@@ -3147,6 +3167,36 @@ route('POST', '/api/admin/restore', async ({ req, env, db, user }) => {
     const tAll = Array.isArray(bundle.teams) ? bundle.teams : [];
     for (const c of bundle.categories) mustTeamRoom(env, user, 0, Math.min(300, tAll.filter((x) => x && c && x.category_id === c.id).length));
   }
+  return json({ ok: true, ...(await restoreBundle(db, bundle, user.id === 'root' ? null : user.id, b.name)) });
+}, 'admin');
+
+// ---------- デモ（販売用の紹介ページから誰でも触れる大会） ----------
+const DEMO_LOGIN = 'demo-operator';
+const DEMO_MSG = 'デモのため、変更はできません。実際の操作は、無料プランでお試しください';
+// デモ大会が無ければバックアップから作る。運営モード用のアカウント（パスワードは誰も知らない）も用意する
+async function ensureDemo(env, db) {
+  let t = await db.prepare(`SELECT id, slug FROM tournaments WHERE settings LIKE '%"demo":true%' ORDER BY created_at LIMIT 1`).first();
+  if (!t) {
+    const r = await restoreBundle(db, DEMO_BUNDLE.tournaments[0], null, 'INFINEXカップ（デモ）');
+    const row = await db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(r.id).first();
+    await db.prepare("UPDATE tournaments SET settings = ?, status = 'live', updated_at = ? WHERE id = ?").bind(JSON.stringify({ ...readSettings(row), demo: true }), now(), r.id).run();
+    t = { id: r.id, slug: row.slug };
+  }
+  let u = await db.prepare('SELECT id, scope, session_ver FROM users WHERE login_id = ?').bind(DEMO_LOGIN).first();
+  if (!u) {
+    const hp = await hashPassword(b64url(crypto.getRandomValues(new Uint8Array(24))));
+    const id = uid();
+    await db.prepare(`INSERT INTO users (id, login_id, name, region, role, pass_hash, pass_salt, iterations, active, session_ver, parent_id, scope, created_at, updated_at)
+      VALUES (?, ?, 'デモの本部', NULL, 'operator', ?, ?, ?, 1, 1, 'root', ?, ?, ?)`).bind(id, DEMO_LOGIN, hp.hash, hp.salt, hp.iterations, JSON.stringify([t.id]), now(), now()).run();
+    u = { id, session_ver: 1 };
+  } else if (u.scope !== JSON.stringify([t.id])) {
+    await db.prepare('UPDATE users SET scope = ? WHERE id = ?').bind(JSON.stringify([t.id]), u.id).run();
+  }
+  return { id: t.id, slug: t.slug, opId: u.id, opVer: u.session_ver };
+}
+
+// バックアップの1大会分を、新しい大会として入れる（復元・デモ大会で使う）
+async function restoreBundle(db, bundle, ownerId, nameIn) {
   const src = bundle.tournament;
   const txt = (v, n) => (v == null ? null : String(v).slice(0, n));
   const json1 = (v, fallback) => { try { return JSON.parse(v); } catch { return fallback; } };
@@ -3162,12 +3212,12 @@ route('POST', '/api/admin/restore', async ({ req, env, db, user }) => {
   }
   if (settings.outline) settings.outline = remapOutline(settings.outline, amap);
   delete settings.shared;
-  const name = clip(b.name, 80) || `${txt(src.name, 70) || '大会'}（復元）`;
+  const name = clip(nameIn, 80) || `${txt(src.name, 70) || '大会'}（復元）`;
   const logo = (() => { try { return checkLogo(src.logo); } catch { return null; } })();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(src.date || '') ? src.date : null;
   const end = /^\d{4}-\d{2}-\d{2}$/.test(src.end_date || '') ? src.end_date : null;
   await db.prepare('INSERT INTO tournaments (id, slug, name, date, end_date, venue, logo, show_logo, pin, settings, owner_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(nid, randomSlug(), name, date, end, txt(src.venue, 120), logo, src.show_logo ? 1 : 0, randomPin(), JSON.stringify(noPublic(settings)), user.id === 'root' ? null : user.id, now(), now()).run();
+    .bind(nid, randomSlug(), name, date, end, txt(src.venue, 120), logo, src.show_logo ? 1 : 0, randomPin(), JSON.stringify(noPublic(settings)), ownerId, now(), now()).run();
   const stmts = [];
   let teamCount = 0, matchCount = 0;
   const teamsAll = Array.isArray(bundle.teams) ? bundle.teams : [];
@@ -3216,8 +3266,8 @@ route('POST', '/api/admin/restore', async ({ req, env, db, user }) => {
       .bind(uid(), nid, img, txt(li.note, 500), li.status === 'returned' ? 'returned' : 'open', li.created_at || now(), now()));
   }
   await batchAll(db, stmts);
-  return json({ ok: true, id: nid, name, categories: bundle.categories.length, teams: teamCount, matches: matchCount });
-}, 'admin');
+  return { id: nid, name, categories: bundle.categories.length, teams: teamCount, matches: matchCount };
+}
 
 // ---------- 管理者: テンプレート ----------
 

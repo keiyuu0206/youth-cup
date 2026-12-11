@@ -402,6 +402,17 @@ const isSuperUser = () => ME && ME.role === 'super' && !OP_MODE;
 const isViewer = () => ME && ME.role === 'viewer'; // 閲覧専用（設定の確認だけ。変更はできない）
 const isOp = () => ME && (ME.role === 'operator' || OP_MODE); // 大会運営者（パソコン・タブレットの運営画面）。運営者モードの管理者も含む
 
+// デモの運営モード：画面の一番上に「デモ（変更は保存されません）」の帯を出す
+function demoBanner() {
+  if (document.getElementById('demoBar')) return;
+  const bar = h('div', { id: 'demoBar', class: 'demo-bar', role: 'note' },
+    h('b', null, 'デモの運営モード'),
+    h('span', null, '画面は自由に触れますが、変更は保存されません。'),
+    h('a', { href: '/demo', target: '_blank', rel: 'noopener' }, '保護者の画面'),
+    h('a', { href: '/' }, 'INFINEXのトップへ'));
+  document.body.prepend(bar);
+}
+
 export async function admin(root, path, navigate) {
   let me;
   try { me = await api('GET', '/api/admin/me'); } catch (e) { return mount(root, h('p', { class: 'empty' }, e.message)); }
@@ -412,6 +423,7 @@ export async function admin(root, path, navigate) {
   if (!me.admin) return loginView(root, () => admin(root, path, navigate));
   ME = me.user;
   SALES = !!me.sales;
+  if (ME.demo) demoBanner();
   PLAN = me.plan || null;
   // 支払い画面から戻ったとき：反映（Stripe からの通知）を少し待つ
   if (new URLSearchParams(location.search).get('billing') === 'done') {
