@@ -369,3 +369,7 @@
 - LP：保護者・監督・コーチの区画をヒーローのすぐ下へ（その下に利用シーン）。大会要項の画面はスクロールをやめ、上からスマホの画面の比率で切り取った静止画に（地図は写らない）。lp.css?v=8。
 - LP：INFINITY FOOTBALL CLUB の表示（Supported by の区画・エンブレム画像 m/infinity.png・準備中の © 表記）を削除。許可が出たら git の履歴から戻す。
 - LPの資料の画像（pdf_schedule・star・bracket・outline・parking）を、INFINITY の名前が出ない例の大会で作り直し。og.png も新しい見出しで作り直し（/home/claude/og/og.html）。
+
+## LP リニューアル（2026-12-11）：課題 → 解決の構成
+- 並び：ヒーロー（要項づくり、組合せ、勝ち点計算。その手作業、ひとつのアプリで終わらせる。資料3枚を重ねた絵 .docs）→ 課題（#pain 4つ）→ 解決の流れ（#flow：要項→組合せ→勝ち点・順位→トーナメント→当日の遅延・棄権）→ 利用シーン → これまで／INFINEXなら（#why）→ 準備の動画（#how）→ 当日の本部（#matchday）→ 保護者・コーチ（#parents）→ LINE報告 → 参加費 → 資料 → 機能 → 使う人 → 安心 → 料金 → FAQ → 最後。
+- ナビ・description・og.png も新しい訴求に。lp.css?v=9。
