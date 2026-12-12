@@ -183,6 +183,8 @@ export function fitSheet(sheet) {
   return z;
 }
 
+const isMobilePrint = () => /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+
 export function runPrint(doc, fileTitle, pageCss = '', onAfter = null) {
   const root = printRoot();
   mount(root, doc);
@@ -190,8 +192,21 @@ export function runPrint(doc, fileTitle, pageCss = '', onAfter = null) {
   if (!pageStyle) { pageStyle = h('style', { id: 'print-page-style' }); document.head.append(pageStyle); }
   pageStyle.textContent = pageCss;
   Object.assign(root.style, { display: 'block', position: 'absolute', left: '-10000px', top: '0', width: '300mm' });
+  // スマホ（特にiPhone）は、印刷の向き（横）や余白の指定が効かないことが多く、用紙からはみ出したり2枚に分かれたりする。
+  // スマホでは、1枚ものの用紙を、余白が大きくても入る小さめの縦の枠にし、横向きの用紙は中身を90度回して縦の用紙に収める
+  const mobile = isMobilePrint() && root.querySelector('.ps-sheet');
+  root.classList.toggle('pmob', !!mobile);
+  if (mobile) {
+    pageStyle.textContent = '@page { size: A4 portrait; margin: 8mm; }';
+    for (const sheet of root.querySelectorAll('.ps-sheet.ps-land')) {
+      const box = h('div', { class: `ps-rotbox${sheet.classList.contains('grow') ? ' grow' : ''}` }, ...sheet.childNodes);
+      sheet.append(box);
+    }
+  }
   // 1枚ものの用紙（掲示用・駐車券・1まとまり1枚の資料）は、用紙の枠に収まるよう全体を縮小する
-  for (const sheet of root.querySelectorAll('.ps-sheet')) fitSheet(sheet);
+  for (const sheet of root.querySelectorAll('.ps-sheet')) fitSheet(sheet.querySelector(':scope > .ps-rotbox') || sheet);
+  // 縮小を測り終えてから回す（回した後は大きさの測り方が変わるため）
+  for (const box of root.querySelectorAll('.ps-rotbox')) box.classList.add('rot');
   root.removeAttribute('style');
   const title = document.title;
   document.title = fileTitle;

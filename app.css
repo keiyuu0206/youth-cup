@@ -2467,3 +2467,10 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .demo-bar b { font-weight: 900; }
 .demo-bar a { color: #0A0C0B; font-weight: 800; }
 .demo-bar .demo-end { font: inherit; font-weight: 800; background: #0A0C0B; color: #C8FF3D; border: 0; border-radius: 999px; padding: 3px 12px; cursor: pointer; }
+
+/* スマホで印刷：iPhoneは用紙の向き・余白の指定が効かないことがあるので、余白が大きくても入る縦の枠にする。
+   横向きの用紙（駐車券・パンフレットなど）は中身を90度回して縦の用紙に収める（印刷した紙は横向きと同じ見た目） */
+.pmob .ps-sheet.ps-port, .pmob .ps-sheet.ps-land { width: 178mm; height: 258mm; margin: 0 auto; position: relative; }
+.pmob .ps-rotbox { width: 258mm; height: 178mm; overflow: hidden; }
+.pmob .ps-rotbox.rot { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: translateX(178mm) rotate(90deg); }
+.pmob .ps-inner > .pk { height: 176mm; }
