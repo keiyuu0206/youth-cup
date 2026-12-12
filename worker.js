@@ -887,6 +887,14 @@ export default {
         return new Response(req.method === 'HEAD' ? null : html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
       }
     }
+    // 規約などのページ：よく使われる別の書き方（/legal/tokushoho、/tokushoho など）からも開けるようにする
+    {
+      const lp = url.pathname.replace(/\/+$/, '').toLowerCase();
+      const alias = /^\/(legal\/.+|tokushoho|tokutei|commerce|sct|law)(\.html)?$/.test(lp) ? '/legal'
+        : /^\/(privacy\/.+|privacy-policy|privacypolicy|policy)(\.html)?$/.test(lp) ? '/privacy'
+        : /^\/(terms\/.+|terms-of-service|tos|kiyaku)(\.html)?$/.test(lp) ? '/terms' : null;
+      if (alias && (req.method === 'GET' || req.method === 'HEAD')) return Response.redirect(new URL(alias, url).toString(), 301);
+    }
     // デモ（販売用）：/demo は保護者向けのページ、/demo/op は運営モード（変更不可）
     if ((url.pathname === '/demo' || url.pathname === '/demo/op') && isSales(env) && req.method === 'GET') {
       try {

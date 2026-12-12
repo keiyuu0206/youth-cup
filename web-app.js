@@ -82,6 +82,7 @@ async function route() {
       main.append(h1, p, a);
       return;
     }
+    if (path !== '/') return notFound();
     home();
   } catch (e) {
     console.error(e);
@@ -96,6 +97,16 @@ async function route() {
       } }, 'もう一度読み込む'),
       h('p', { class: 'muted small', style: { margin: 0, overflowWrap: 'anywhere' } }, `原因：${e && e.message ? e.message : String(e)}`))));
   }
+}
+
+// 存在しないURL：ログインの案内ではなく「見つかりません」と出し、トップへ戻れるようにする
+function notFound() {
+  document.title = 'ページが見つかりません';
+  mount(root,
+    h('main', { class: 'wrap stack', style: { marginTop: '48px', maxWidth: '560px' } },
+      h('h1', { style: { fontSize: '1.3rem', margin: 0 } }, 'ページが見つかりません'),
+      h('p', { style: { margin: 0 } }, 'URLが間違っているか、ページが移動した可能性があります。'),
+      h('a', { class: 'btn btn-primary', href: '/' }, 'トップページへ')));
 }
 
 function home() {
