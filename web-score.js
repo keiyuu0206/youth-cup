@@ -307,11 +307,11 @@ export async function scoreApp(root, me) {
             h('span', null, h('small', { class: 'muted' }, when(t, cat, m)), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
             h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openTmOpponent(st.data.categories, cat, m, nm(m, real), opp, afterOps) }, opp ? '相手を変更' : '相手を登録'));
         })) : null,
-      h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'LINEの定型文'),
-        h('p', { class: 'muted small', style: { margin: '0 0 8px' } }, '会場でのお願い・結果の報告方法など、毎回送る連絡をボタン1つでLINEに送れます。'),
-        h('button', { class: 'btn btn-line btn-block', type: 'button', onclick: () => openTemplates(t, { onNotice: (text) => noticeFromText(t, text) }) }, 'LINEの定型文を開く')),
+      h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'LINEで送る文'),
+        h('p', { class: 'muted small', style: { margin: '0 0 8px' } }, '大会要項から「会場でのお願い」「結果の報告方法」「レギュレーション」の文を作り、ボタン1つでLINEに送れます。'),
+        h('button', { class: 'btn btn-line btn-block', type: 'button', onclick: () => openTemplates(t, { cats: st.data.categories, outline: t.outline, onNotice: (text) => noticeFromText(t, text) }) }, 'LINEで送る文を開く')),
       h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'お知らせ（保護者の画面のいちばん上）'),
-        noticesPanel(t, t.notices, reload, { pickTemplate: (cb) => pickTemplate(t, cb) })),
+        noticesPanel(t, t.notices, reload, { pickTemplate: (cb) => pickTemplate(t, cb, { cats: st.data.categories, outline: t.outline }) })),
       pendTop ? null : tr);
   }
 

@@ -178,7 +178,7 @@ export function noticesPanel(t, notices, reload, { pickTemplate } = {}) {
     h('p', { class: 'muted small', style: { marginTop: 0 } }, '登録したお知らせは、保護者・コーチの画面のいちばん上に出ます（例：駐車場は6台まで、会場内は禁煙、路上駐車はおやめください）。会場の案内図・コート番号の画像も付けられます。'),
     h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
       h('button', { class: 'btn btn-primary', type: 'button', onclick: () => editNotice(t, null, reload) }, '＋ お知らせを追加'),
-      pickTemplate ? h('button', { class: 'btn', type: 'button', onclick: () => pickTemplate((body) => editNotice(t, { text: body }, reload, true)) }, '定型文から作る') : null),
+      pickTemplate ? h('button', { class: 'btn', type: 'button', onclick: () => pickTemplate((body) => editNotice(t, { text: body }, reload, true)) }, '要項・定型文から作る') : null),
     list.length ? h('div', { class: 'notice-items' }, list.map((n, i) => h('article', { class: `notice-item${n.status === 'off' ? ' off' : ''}` },
       n.img ? h('img', { src: n.img, alt: '', loading: 'lazy' }) : null,
       h('div', { class: 'notice-item-b' },
@@ -225,49 +225,97 @@ function editNotice(t, n, reload, isNew = false) {
 }
 
 // ======================================================================
-// LINEの定型文：登録しておき、差し込み（大会名・日付・会場・URL）を入れて送る
+// LINEの定型文：この大会の要項から作る文（会場でのお願い・結果の報告・レギュレーション）と、自分で登録した定型文
 // ======================================================================
-const SAMPLES = [
-  ['会場でのお願い', '【{大会名}】会場でのお願い\n\n・駐車場は1チーム◯台までです。路上駐車はおやめください。\n・会場内は禁煙です。\n・ゴミはお持ち帰りください。\n\n日程・結果はこちらから見られます。\n{URL}'],
-  ['結果の報告方法', '【{大会名}】結果の報告のお願い\n\n試合が終わったら、勝ったチーム（引き分けはホーム側）が本部へ結果を報告してください。\n報告がないと次の試合・順位が決まりません。\n\n日程・結果：{URL}'],
-  ['レギュレーション', '【{大会名}】レギュレーション\n\n・試合時間：◯分ハーフ（ハーフタイム◯分）\n・人数：◯人制\n・交代：自由\n・順位の決め方：勝ち点 → 得失点差 → 総得点\n\n詳しくは大会要項をご覧ください。\n{URL}'],
-];
 export function fillTemplate(text, t) {
   const url = t.slug ? `${location.origin}/t/${t.slug}` : '';
   const date = t.date ? (() => { const d = new Date(`${t.date}T00:00:00`); return `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; })() : '';
   return String(text).replaceAll('{大会名}', t.name || '').replaceAll('{日付}', date).replaceAll('{会場}', t.venue || '').replaceAll('{URL}', url);
 }
 
-export async function openTemplates(t, { onNotice, readOnly = false } = {}) {
-  let tpls = [];
+const plain = (v) => String(v || '').replace(/\*\*(.+?)\*\*/gs, '$1').replace(/\n{3,}/g, '\n\n').trim();
+const VENUE_RE = /注意|連絡|お願い|施設|駐車|会場|禁止|マナー|ゴミ|喫煙|応援|観戦|持ち物|集合|受付/;
+const RULE_RE = /規則|ルール|競技|試合|日程|順位|審判|レギュレーション|交代|ユニフォーム|ボール|表彰/;
+
+// 大会要項から、LINEで送る文を作る（要項が無いときは、自動で作れる部分だけ）
+export async function outlineMessages(t, cats, outline) {
+  const { autoSection, defaultOutline } = await import('./web-outline.js');
+  const o = outline || { ...defaultOutline(t), sections: defaultOutline(t).sections.filter((x) => x.auto).map((x) => ({ ...x, body: '' })) };
+  const secs = (o.sections || []).map((x) => ({ title: plain(x.title), imgs: (x.images || []).length,
+    text: plain([x.auto ? autoSection(x.auto, t, cats || []) : '', x.body || ''].filter((v) => String(v).trim()).join('\n')) })).filter((x) => x.title && x.text);
+  const url = t.slug ? `${location.origin}/t/${t.slug}` : '';
+  const block = (list) => list.map((x) => `■${x.title}\n${x.text}`).join('\n\n');
+  const venueSecs = secs.filter((x) => VENUE_RE.test(x.title));
+  const ruleSecs = secs.filter((x) => !venueSecs.includes(x) && RULE_RE.test(x.title));
+  const notices = (t.notices || []).filter((n) => n.status !== 'off').map((n) => `・${n.text.replace(/\n+/g, ' ')}`);
+  const pk = t.parking || (t.settings || {}).parking;
+  const parking = pk && (pk.enabled !== false) && (pk.place || pk.note) ? `■駐車場\n${[pk.place, pk.note].filter(Boolean).join('\n')}` : '';
+  const hasImg = venueSecs.some((x) => x.imgs);
+  let tr = null;
+  try { tr = await api('GET', `/api/admin/tournaments/${t.id}/team-report`); } catch { /* 使えないときは出さない */ }
+  const venueBody = [block(venueSecs), parking, notices.length ? `■お知らせ\n${notices.join('\n')}` : ''].filter(Boolean).join('\n\n');
+  return [
+    { key: 'venue', name: '会場でのお願い', empty: !venueBody, noticeText: [block(venueSecs), parking].filter(Boolean).join('\n\n'),
+      hint: '大会要項の「注意・連絡事項」「施設案内」などの見出し、駐車券の設定、お知らせから作ります。',
+      text: [`【${t.name}】会場でのお願い`, venueBody || '（大会要項に「注意・連絡事項」などを書くと、ここに入ります）',
+        hasImg ? '会場の案内図は、大会要項でご覧いただけます。' : '', url ? `大会要項・日程・結果はこちら\n${url}` : ''].filter(Boolean).join('\n\n') },
+    { key: 'report', name: '結果の報告方法', empty: false,
+      hint: tr && tr.on ? '審判用リンク（LINEで結果を報告）を入れています。' : '審判用リンクを使うと、そのリンクも入ります（運営 →「審判用リンク」）。',
+      text: [`【${t.name}】結果の報告のお願い`,
+        tr && tr.on && tr.url ? `試合が終わったら、審判を担当したチームが、こちらから結果を報告してください（LINEで開けます）。\n${tr.url}` : '試合が終わったら、審判を担当したチームが、すぐに本部へ結果を報告してください。',
+        '報告が届かないと、次の試合の組み合わせや順位・表彰が決まりません。連戦のチームは、次の試合の前に報告をお願いします。',
+        url ? `日程・結果・順位はこちら\n${url}` : ''].filter(Boolean).join('\n\n') },
+    { key: 'rules', name: 'レギュレーション', empty: !ruleSecs.length,
+      hint: '大会要項の「競技規則」「競技日程」「順位決定方法」「審判」などの見出しから作ります。',
+      text: [`【${t.name}】レギュレーション`, ruleSecs.length ? block(ruleSecs) : '（大会要項に「競技規則」などを書くと、ここに入ります）',
+        url ? `大会要項はこちら\n${url}` : ''].filter(Boolean).join('\n\n') },
+  ];
+}
+
+export async function openTemplates(t, { cats = [], outline = null, onNotice, readOnly = false } = {}) {
+  let tpls = [], gen = [];
   const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, '読み込んでいます…'));
-  const load = async () => { tpls = (await api('GET', '/api/admin/msg-templates')).templates || []; draw(); };
+  const load = async () => {
+    [gen, tpls] = await Promise.all([outlineMessages(t, cats, outline), api('GET', '/api/admin/msg-templates').then((d) => d.templates || []).catch(() => [])]);
+    draw();
+  };
+  const actions = (getText, extra = []) => h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
+    h('button', { class: 'btn btn-sm btn-line', type: 'button', onclick: () => window.open(lineShareUrl(getText()), '_blank', 'noopener') }, 'LINEで送る'),
+    h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { await copyText(getText()); toast('コピーしました'); } }, 'コピー'),
+    onNotice ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { dlg.close(); onNotice(getText()); } }, 'お知らせにする') : null,
+    ...extra);
   const draw = () => mount(body,
-    h('p', { class: 'muted small', style: { margin: 0 } }, '毎回送る連絡を登録しておくと、ボタン1つでLINEに送れます。文の中の {大会名} {日付} {会場} {URL}（保護者用のページ）は、送るときに今の大会の内容に置き換わります。定型文は、ほかの大会でも使えます。'),
+    h('h3', { class: 'tpl-sec' }, 'この大会の要項から作った文'),
+    h('p', { class: 'muted small', style: { margin: 0 } }, '大会要項・駐車券・お知らせの内容から自動で作っています。送る前に、文はそのまま直せます。要項を直すと、ここにも反映されます。'),
+    h('div', { class: 'tpl-list' }, gen.map((g) => {
+      const ta = h('textarea', { class: 'tpl-edit', rows: 8 }, g.text);
+      return h('article', { class: `tpl-item${g.empty ? ' empty' : ''}` },
+        h('div', { class: 'tpl-h' }, h('b', null, g.name), g.empty ? h('span', { class: 'tag' }, '要項に書かれていません') : null),
+        h('p', { class: 'muted small', style: { margin: 0 } }, g.hint),
+        ta,
+        actions(() => ta.value, readOnly ? [] : [h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
+          if (await run(() => api('POST', '/api/admin/msg-templates', { name: g.name, body: ta.value }), '定型文として保存しました（ほかの大会でも使えます）')) load();
+        } }, '定型文として保存')]));
+    })),
+    h('h3', { class: 'tpl-sec' }, '登録した定型文'),
+    h('p', { class: 'muted small', style: { margin: 0 } }, '大会をまたいで使う文です。文の中の {大会名} {日付} {会場} {URL}（保護者用のページ）は、送るときに今の大会の内容に置き換わります。'),
     tpls.length ? h('div', { class: 'tpl-list' }, tpls.map((x) => {
       const text = fillTemplate(x.body, t);
       return h('article', { class: 'tpl-item' },
         h('div', { class: 'tpl-h' }, h('b', null, x.name)),
         h('pre', { class: 'tpl-body' }, text),
-        h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } },
-          h('a', { class: 'btn btn-sm btn-line', href: lineShareUrl(text), target: '_blank', rel: 'noopener' }, 'LINEで送る'),
-          h('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { await copyText(text); toast('コピーしました'); } }, 'コピー'),
-          onNotice ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { dlg.close(); onNotice(text); } }, 'お知らせにする') : null,
-          readOnly ? null : h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => edit(x) }, '直す'),
-          readOnly ? null : h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
+        actions(() => text, readOnly ? [] : [
+          h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => edit(x) }, '直す'),
+          h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: async () => {
             if (!(await confirmDialog('定型文を削除します', `「${x.name}」を削除します。`, '削除する', true))) return;
             if (await run(() => api('DELETE', `/api/admin/msg-templates/${x.id}`), '削除しました')) load();
-          } }, '削除')));
-    })) : h('p', { class: 'muted small', style: { margin: 0 } }, 'まだ定型文はありません。'),
-    readOnly ? null : h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } },
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: () => edit(null) }, '＋ 定型文を追加'),
-      tpls.length ? null : h('button', { class: 'btn', type: 'button', onclick: async () => {
-        if (await run(async () => { for (const [name, b] of SAMPLES) await api('POST', '/api/admin/msg-templates', { name, body: b }); return true; }, '見本を追加しました。◯の部分を直して使ってください')) load();
-      } }, '見本を追加（3つ）')));
+          } }, '削除')]));
+    })) : h('p', { class: 'muted small', style: { margin: 0 } }, 'まだありません。'),
+    readOnly ? null : h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => edit(null) }, '＋ 定型文を追加')));
   const edit = (x) => {
     const f = { name: x ? x.name : '', body: x ? x.body : '' };
     modal({ title: x ? '定型文を直す' : '定型文を追加', content: h('div', { class: 'stack' },
-      h('label', { class: 'field' }, h('span', null, '名前'), h('input', { type: 'text', maxlength: 40, value: f.name, placeholder: '例：会場でのお願い', oninput: (e) => { f.name = e.target.value; } })),
+      h('label', { class: 'field' }, h('span', null, '名前'), h('input', { type: 'text', maxlength: 40, value: f.name, placeholder: '例：前日の連絡', oninput: (e) => { f.name = e.target.value; } })),
       h('label', { class: 'field' }, h('span', null, '本文'), h('textarea', { rows: 10, maxlength: 2000, oninput: (e) => { f.body = e.target.value; } }, f.body)),
       h('p', { class: 'muted small', style: { margin: 0 } }, '差し込み：{大会名} {日付} {会場} {URL}')),
     actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: '保存', kind: 'btn-primary', onClick: async () => {
@@ -277,17 +325,21 @@ export async function openTemplates(t, { onNotice, readOnly = false } = {}) {
       return ok ? undefined : true;
     } }] });
   };
-  const dlg = modal({ title: 'LINEの定型文', content: body, actions: [{ label: '閉じる', kind: 'btn-ghost' }] });
+  const dlg = modal({ title: 'LINEで送る文', content: body, actions: [{ label: '閉じる', kind: 'btn-ghost' }] });
+  dlg.box.classList.add('modal-wide');
   load().catch((e) => mount(body, h('p', { class: 'notice error' }, e.message)));
 }
 
-// 定型文を1つ選ぶ（お知らせにするときなど）
-export async function pickTemplate(t, cb) {
-  let tpls;
-  try { tpls = (await api('GET', '/api/admin/msg-templates')).templates || []; } catch (e) { return toast(e.message, true); }
-  if (!tpls.length) return toast('定型文がまだありません。「LINEの定型文」から登録してください', true);
-  const dlg = modal({ title: '定型文を選ぶ', content: h('div', { class: 'stack' }, tpls.map((x) =>
-    h('button', { class: 'btn btn-block', type: 'button', style: { justifyContent: 'flex-start' }, onclick: () => { dlg.close(); cb(fillTemplate(x.body, t)); } }, x.name))),
+// 文を1つ選ぶ（お知らせにするとき）：要項から作った「会場でのお願い」と、登録した定型文
+export async function pickTemplate(t, cb, { cats = [], outline = null } = {}) {
+  let gen = [], tpls = [];
+  try {
+    [gen, tpls] = await Promise.all([outlineMessages(t, cats, outline), api('GET', '/api/admin/msg-templates').then((d) => d.templates || []).catch(() => [])]);
+  } catch (e) { return toast(e.message, true); }
+  const list = [...gen.filter((g) => g.key === 'venue' && g.noticeText).map((g) => ({ name: `${g.name}（大会要項から）`, text: g.noticeText })), ...tpls.map((x) => ({ name: x.name, text: fillTemplate(x.body, t) }))];
+  if (!list.length) return toast('使える文がありません。大会要項に「注意・連絡事項」を書くか、定型文を登録してください', true);
+  const dlg = modal({ title: '文を選ぶ', content: h('div', { class: 'stack' }, list.map((x) =>
+    h('button', { class: 'btn btn-block', type: 'button', style: { justifyContent: 'flex-start' }, onclick: () => { dlg.close(); cb(x.text); } }, x.name))),
   actions: [{ label: 'キャンセル', kind: 'btn-ghost' }] });
 }
 

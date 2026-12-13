@@ -2546,3 +2546,9 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .nb-item p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 700; line-height: 1.6; }
 .nb-item img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
 .award-row.upcoming .award-sub em { font-style: normal; font-weight: 700; }
+@media (min-width: 700px) { .modal.modal-wide { max-width: 720px; } }
+.tpl-sec { margin: 6px 0 0; font-size: 1rem; }
+.tpl-item.empty { opacity: 0.8; }
+.tpl-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tpl-edit { width: 100%; font-size: 0.85rem; line-height: 1.55; min-height: 9em; resize: vertical; }
+.modal-wide .tpl-list { max-height: none; overflow: visible; }

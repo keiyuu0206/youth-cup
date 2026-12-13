@@ -1588,7 +1588,7 @@ async function tournamentView(root, id, navigate) {
         h('button', { class: 'btn', type: 'button', onclick: () => openRetime(cat) }, '時間の調整'),
         simple() ? null : h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
         h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
-        isViewer() ? null : h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates(t, { readOnly: ro(), onNotice: ro() ? null : (text) => noticeFromText(t, text) }) }, 'LINEの定型文'),
+        isViewer() ? null : h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates({ ...t, notices: data.notices }, { cats: data.categories, outline: (t.settings || {}).outline, readOnly: ro(), onNotice: ro() ? null : (text) => noticeFromText(t, text) }) }, 'LINEで送る文'),
         t.status === 'draft' ? null : h('a', { class: 'btn', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます' }, '保護者の画面を見る'),
         ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
         ro() ? null : h('button', { class: 'btn btn-danger', type: 'button', onclick: () => openWithdraw(t, cat) }, '棄権・キャンセル')),
@@ -2220,10 +2220,10 @@ async function tournamentView(root, id, navigate) {
   function noticesTab(t) {
     return h('div', { class: 'stack' },
       h('section', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'お知らせ（保護者・コーチの画面のいちばん上）'),
-        noticesPanel(t, data.notices, () => reload(), { pickTemplate: (cb) => pickTemplate(t, cb) })),
-      h('section', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'LINEの定型文'),
-        h('p', { class: 'muted small' }, '会場でのお願い・レギュレーション・結果の報告方法など、毎回送る連絡を登録しておくと、ボタン1つでLINEに送れます。ほかの大会でも使えます。'),
-        h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates(t, { onNotice: (text) => noticeFromText(t, text) }) }, 'LINEの定型文を開く')));
+        noticesPanel(t, data.notices, () => reload(), { pickTemplate: (cb) => pickTemplate({ ...t, notices: data.notices }, cb, { cats: data.categories, outline: (t.settings || {}).outline }) })),
+      h('section', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'LINEで送る文'),
+        h('p', { class: 'muted small' }, '大会要項から「会場でのお願い」「結果の報告方法」「レギュレーション」の文を作り、ボタン1つでLINEに送れます。大会をまたいで使う文は、定型文として登録もできます。'),
+        h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates({ ...t, notices: data.notices }, { cats: data.categories, outline: (t.settings || {}).outline, onNotice: (text) => noticeFromText(t, text) }) }, 'LINEで送る文を開く')));
   }
 
   // ----- 参加費・領収書（大会全体。カテゴリをまたいで1つの画面） -----
