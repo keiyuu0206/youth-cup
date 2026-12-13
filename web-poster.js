@@ -301,6 +301,16 @@ function scopesOf(cat) {
     const rounds = [...new Set([...list].sort((a, b) => a.slot - b.slot).map(roundName))];
     for (const rn of rounds) out.push({ key: `K:${name}:${rn}`, label: `${name || '決勝トーナメント'} ${rn}`, filter: (m) => m.stage === 'knockout' && (m.group_label || '') === name && roundName(m) === rn });
   }
+  // 順位決定戦が多い大会（順位トーナメント）：1試合ずつの画像にならないよう、まとめて出せるようにする
+  if (ko.length > 1 && (names.length > 1 || ko.some((m) => m.place_w > 1))) {
+    out.push({ key: 'KALL', label: names.length > 1 ? 'トーナメント・順位決定戦（すべて）' : 'トーナメント（すべて）', filter: (m) => m.stage === 'knockout' });
+    const slots = [...new Set(ko.map((m) => m.slot))].sort((a, b) => a - b);
+    for (const sl of slots) {
+      const list = ko.filter((m) => m.slot === sl);
+      if (list.length < 2) continue;
+      out.push({ key: `T:${sl}`, label: `${toHHMM(Math.min(...list.map((m) => m.start_min)))}〜の試合（トーナメント・${list.length}試合）`, filter: (m) => m.stage === 'knockout' && m.slot === sl });
+    }
+  }
   return out;
 }
 
@@ -676,7 +686,7 @@ export async function drawMatchFlash(canvas, t, cat, o, page = 0) {
     const cardTop = sTop + tabH - 2, cardH = Math.max(52, slotH - tabH - Math.min(18, slotH * 0.1));
     const cy = cardTop + cardH / 2;
     // 札：試合の名前（金）＋ コート｜時刻
-    const g0 = String(m.group_label || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const g0 = !/^[KR]:/.test(o.scope || '') ? '' : String(m.group_label || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const lab = (g0 ? String(m.label || '').replace(new RegExp(`^${g0}(組)?\\s*`), '') : String(m.label || '')).trim() || String(m.label || '');
     const info = `${courtName(cat.config, m.court)}  |  ${toHHMM(m.start_min)} KO`;
     const tfs = Math.round(tabH * 0.52);
@@ -805,7 +815,7 @@ export function openMatchPoster(t, categories, catId, opts = {}) {
     }
     o.accent = o.accent || accKeys[cats.indexOf(cat) % accKeys.length];
     o.title = t.name; o.big = cat.name;
-    o.scopeText = (sc.find((x) => x.key === o.scope) || {}).label || '';
+    o.scopeText = ((sc.find((x) => x.key === o.scope) || {}).label || '').replace(/（トーナメント・\d+試合）$/, '');
     const ms = matchesOf(cat, { ...o, onlyDone: false });
     const days = [...new Set(ms.map((m) => dayOf(cat.config, m.slot)))];
     o.dateText = days.map((d) => dayLabel(cat, d, t, true)).join('・');
@@ -866,7 +876,7 @@ export function openMatchPoster(t, categories, catId, opts = {}) {
     if (pagerOnly && formEl) { formEl.querySelector('.poster-pager').replaceChildren(pager); return; }
     formEl = h('div', { class: 'poster-form' },
       cats.length > 1 ? sel('カテゴリ', 'catId', cats.map((c) => [c.id, c.name]), () => { o.scope = null; o.accent = null; reset(); }) : null,
-      sel('出力の範囲', 'scope', sc.map((x) => [x.key, x.label]), () => { o.round = 'all'; o.page = 0; if (!o.perPageTouched) { const n2 = matchesOf(cat, o).length; o.perPage = o.design === 'classic' || n2 <= 5 ? 'all' : 4; } o.scopeText = (sc.find((x) => x.key === o.scope) || {}).label || ''; const ms = matchesOf(cat, { ...o, onlyDone: false }); o.dateText = [...new Set(ms.map((m) => dayOf(cat.config, m.slot)))].map((d) => dayLabel(cat, d, t, true)).join('・'); }),
+      sel('出力の範囲', 'scope', sc.map((x) => [x.key, x.label]), () => { o.round = 'all'; o.page = 0; if (!o.perPageTouched) { const n2 = matchesOf(cat, o).length; o.perPage = o.design === 'classic' || n2 <= 5 ? 'all' : 4; } o.scopeText = ((sc.find((x) => x.key === o.scope) || {}).label || '').replace(/（トーナメント・\d+試合）$/, ''); const ms = matchesOf(cat, { ...o, onlyDone: false }); o.dateText = [...new Set(ms.map((m) => dayOf(cat.config, m.slot)))].map((d) => dayLabel(cat, d, t, true)).join('・'); }),
       rounds.length > 1 ? sel('節', 'round', [['all', 'すべての節'], ...rounds.map((r) => [r, `第${r}節`])], () => { o.page = 0; }) : null,
       chk('確定した試合だけ', 'onlyDone', () => { o.page = 0; }),
       sel('デザイン', 'design', [['flash', '速報（紺と金・Instagram向け）'], ['classic', '以前のデザイン']], () => { o.page = 0; reset(); }),

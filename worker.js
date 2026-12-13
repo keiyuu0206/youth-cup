@@ -22,6 +22,7 @@ import WEB_TEAMMASTER from './web-teammaster.js';
 import WEB_REPORT from './web-report.js';
 import WEB_FEE from './web-fee.js';
 import WEB_OPS from './web-ops.js';
+import WEB_CLOSING from './web-closing.js';
 import DEMO_BUNDLE from './demo/demo-bundle.json'; // デモ大会（12チーム・3リーグ・上位/下位トーナメント）のバックアップ
 import SCHEMA_SQL from './schema.sql';
 import { normKey, normPref, splitPref, stripSuffix } from './teamnorm.js';
@@ -255,6 +256,19 @@ async function ensureSchema(db) {
   await addCol('teams', 'prefecture', 'TEXT');
   await addCol('teams', 'master_id', 'TEXT');
   await db.prepare('CREATE INDEX IF NOT EXISTS idx_teams_master ON teams(master_id)').run();
+  // お知らせ（保護者の画面のいちばん上）・閉会の確認・LINEの定型文（いずれも追加のみ）
+  if (!tables.includes('notices') || !tables.includes('closing_checks') || !tables.includes('msg_templates')) {
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL, text TEXT NOT NULL, image TEXT, sort INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'on', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`),
+      db.prepare('CREATE INDEX IF NOT EXISTS idx_notices_tournament ON notices(tournament_id)'),
+      db.prepare(`CREATE TABLE IF NOT EXISTS closing_checks (tournament_id TEXT NOT NULL, team_id TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, memo TEXT,
+        updated_by TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (tournament_id, team_id))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS msg_templates (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`),
+      db.prepare('CREATE INDEX IF NOT EXISTS idx_msg_templates_owner ON msg_templates(owner_id)'),
+    ]);
+  }
   schemaChecked = true;
 }
 
@@ -364,7 +378,11 @@ async function planSummary(env, db, user) {
     billing: billingReady(env), portal: billingReady(env) && !!(u && u.stripe_customer_id), status: u ? u.sub_status : null, periodEnd: u ? u.period_end : null, cancelAt: u ? u.cancel_at : null };
 }
 // 運営管理者が使える管理者用の操作（忘れ物の登録・変更・削除）。大会の設定・組み合わせ・日程は変更できない
-const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/], ['PATCH', /^\/api\/admin\/lost\/[^/]+$/], ['DELETE', /^\/api\/admin\/lost\/[^/]+$/],
+const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/],
+  // お知らせ・閉会の確認・LINEの定型文
+  ['POST', /^\/api\/admin\/tournaments\/[^/]+\/notices$/], ['PATCH', /^\/api\/admin\/notices\/[^/]+$/], ['DELETE', /^\/api\/admin\/notices\/[^/]+$/],
+  ['GET', /^\/api\/admin\/tournaments\/[^/]+\/closing$/], ['PATCH', /^\/api\/admin\/tournaments\/[^/]+\/closing\/[^/]+$/],
+  ['GET', /^\/api\/admin\/msg-templates$/], ['POST', /^\/api\/admin\/msg-templates$/], ['PATCH', /^\/api\/admin\/msg-templates\/[^/]+$/], ['DELETE', /^\/api\/admin\/msg-templates\/[^/]+$/], ['PATCH', /^\/api\/admin\/lost\/[^/]+$/], ['DELETE', /^\/api\/admin\/lost\/[^/]+$/],
   // 当日の運営：大会の画面の表示、時間の調整・元に戻す、時間をずらす、組み合わせ・左右の入れ替え、節の番号、チームの棄権
   ['GET', /^\/api\/admin\/tournaments\/[^/]+$/], ['GET', /^\/api\/admin\/categories\/[^/]+\/retime\/history$/],
   ['POST', /^\/api\/admin\/categories\/[^/]+\/(retime|retime\/undo|delay|move|renumber|withdraw|tm)$/], ['POST', /^\/api\/admin\/matches\/[^/]+\/(flip|tm-opponent)$/],
@@ -446,6 +464,18 @@ function rangeLabels(matches) {
     return { ...m, label: m.label.replace(k[0], `${top}〜${top + Number(k[2]) - Number(k[1])}位 `) };
   });
 }
+function pairLabels(matches) {
+  const count = {};
+  for (const m of matches) if (m.stage === 'knockout') count[m.group_label || ''] = (count[m.group_label || ''] || 0) + 1;
+  return matches.map((m) => {
+    if (m.stage !== 'knockout' || typeof m.label !== 'string' || !(m.place_w > 1) || m.place_l !== m.place_w + 1) return m;
+    if (m.place_w === 3 && /^(.* )?3位決定戦$/.test(m.label)) return m; // おなじみの「3位決定戦」はそのまま
+    const pair = `${m.place_w}位・${m.place_l}位決定戦`;
+    if (count[m.group_label || ''] === 1) return { ...m, label: pair };
+    const nl = /決勝（\d+位決定戦）$/.test(m.label) ? m.label.replace(/決勝（\d+位決定戦）$/, pair) : m.label.replace(/\d+位決定戦$/, pair);
+    return nl === m.label ? m : { ...m, label: nl };
+  });
+}
 function parseMatch(r) {
   return { ...r, label: placeLabel(r), home_ref: r.home_ref ? JSON.parse(r.home_ref) : null, away_ref: r.away_ref ? JSON.parse(r.away_ref) : null };
 }
@@ -498,7 +528,7 @@ async function loadCategoryData(db, cid) {
     db.prepare('SELECT * FROM teams WHERE category_id = ? ORDER BY sort, name').bind(cid).all(),
     db.prepare('SELECT * FROM matches WHERE category_id = ? ORDER BY start_min, court').bind(cid).all(),
   ]);
-  return { teams: teams.results, matches: rangeLabels(matches.results.map(parseMatch)) };
+  return { teams: teams.results, matches: pairLabels(rangeLabels(matches.results.map(parseMatch))) };
 }
 
 // 都道府県の表示：大会の設定で「出さない」にしていなければ、チーム名のあとに（静岡）のように付ける。
@@ -611,6 +641,7 @@ async function sponsorImage(db, id, kind = 's') {
   }
   const q = kind === 's' ? 'SELECT image FROM sponsors WHERE id = ?'
     : kind === 'l' ? 'SELECT image FROM lost_items WHERE id = ?'
+    : kind === 'n' ? 'SELECT image FROM notices WHERE id = ?'
     : kind === 'a' ? 'SELECT image FROM assets WHERE id = ?'
     : kind === 't' ? 'SELECT logo AS image FROM tournaments WHERE id = ? AND show_logo = 1 AND status != \'draft\''
       : 'SELECT t.logo AS image FROM teams t JOIN categories c ON c.id = t.category_id JOIN tournaments x ON x.id = c.tournament_id WHERE t.id = ? AND x.show_logo = 1 AND x.status != \'draft\'';
@@ -635,6 +666,10 @@ const readSettings = (t) => { try { return JSON.parse(t.settings || '{}') || {};
 async function listLost(db, tid, all = false) {
   const rows = (await db.prepare(`SELECT id, note, status, created_at, updated_at, image IS NOT NULL AS has_image FROM lost_items WHERE tournament_id = ?${all ? '' : " AND status = 'open'"} ORDER BY created_at DESC`).bind(tid).all()).results;
   return rows.map((r) => ({ id: r.id, note: r.note, status: r.status, created_at: r.created_at, img: r.has_image ? `/img/l/${r.id}?v=${encodeURIComponent(r.updated_at)}` : null }));
+}
+async function listNotices(db, tid, all = false) {
+  const rows = (await db.prepare(`SELECT id, text, status, sort, updated_at, image IS NOT NULL AS has_image FROM notices WHERE tournament_id = ?${all ? '' : " AND status = 'on'"} ORDER BY sort, created_at`).bind(tid).all()).results;
+  return rows.map((r) => ({ id: r.id, text: r.text, status: r.status, img: r.has_image ? `/img/n/${r.id}?v=${encodeURIComponent(r.updated_at)}` : null }));
 }
 function publicParking(settings) {
   const p = settings.parking || {};
@@ -733,7 +768,7 @@ async function publicPayload(db, t, level) {
     };
   }
   return {
-    tournament: { ...publicTournament(t), sponsors, lost: modeOf(settings) === 'simple' ? [] : await listLost(db, t.id), parking: publicParking(settings), outline: publicOutline(settings.outline),
+    tournament: { ...publicTournament(t), sponsors, lost: modeOf(settings) === 'simple' ? [] : await listLost(db, t.id), notices: await listNotices(db, t.id), parking: publicParking(settings), outline: publicOutline(settings.outline),
       openChat: okOpenChat(settings.openChat) ? settings.openChat : null,
       // 大会運営者・スコア管理者の画面（SNS画像）用：登録済みの写真
       ...(level === 'relative' ? { settings: { snsPhotos: settings.snsPhotos || {}, snsBg: settings.snsBg || {} } } : {}),
@@ -788,6 +823,7 @@ const STATIC = {
   '/web-report.js': [WEB_REPORT, JS],
   '/web-fee.js': [WEB_FEE, JS],
   '/web-ops.js': [WEB_OPS, JS],
+  '/web-closing.js': [WEB_CLOSING, JS],
 };
 // 外部のスクリプトや埋め込みを許さない（画面はすべて自前のファイルで動く）
 const CSP = [
@@ -868,7 +904,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const go = url.pathname.match(/^\/go\/([\w-]+)$/);
-    const img = url.pathname.match(/^\/img\/(s|t|team|l|a|seal)\/([\w-]+)$/);
+    const img = url.pathname.match(/^\/img\/(s|t|team|l|n|a|seal)\/([\w-]+)$/);
     if (go || img) {
       try {
         await ensureSchema(env.DB);
@@ -1524,6 +1560,8 @@ route('GET', '/api/score/tournaments/:id', async ({ db, params, user, url }) => 
   }
   // 審判用リンク：本部の許可を待っている人の数（運営タブに出す）
   const trc = teamReportCfg(t);
+  // お知らせ：本部の画面では、非表示にしたものも出す（管理のため）
+  if (user.role !== 'scorer') payload.tournament.notices = await listNotices(db, t.id, true);
   if (trc && trc.token && trApproval(trc)) payload.trPending = (await db.prepare("SELECT COUNT(*) AS n FROM team_reporters WHERE tournament_id = ? AND status = 'pending'").bind(t.id).first()).n;
   return json(payload);
 }, 'score');
@@ -1675,7 +1713,7 @@ route('GET', '/api/admin/tournaments/:id', async ({ db, params, url, user }) => 
   const settings = readSettings(t);
   return json({ tournament: { ...publicTournament(t, true), sponsors: publicSponsors(sponsors), settings, parking: publicParking(settings), owner_id: t.owner_id || null,
     readonly: !!t.readonly, shared_with: isSuper(user) ? sharedWith(t) : undefined, pin: t.readonly ? null : t.pin },
-    categories: out, sponsors, lost: await listLost(db, t.id, true),
+    categories: out, sponsors, lost: await listLost(db, t.id, true), notices: await listNotices(db, t.id, true),
     swaps: (await db.prepare('SELECT id, team_id, created_at, before, after FROM team_swaps WHERE tournament_id = ? AND undone_at IS NULL ORDER BY created_at').bind(t.id).all()).results
       .map((x) => ({ id: x.id, team_id: x.team_id, created_at: x.created_at, before: { name: JSON.parse(x.before).name }, after: { name: JSON.parse(x.after).name } })) });
 }, 'admin');
@@ -1847,6 +1885,8 @@ async function deleteTournamentData(db, t) {
   stmts.push(db.prepare('DELETE FROM sponsor_clicks WHERE sponsor_id IN (SELECT id FROM sponsors WHERE tournament_id = ?)').bind(t.id));
   stmts.push(db.prepare('DELETE FROM sponsors WHERE tournament_id = ?').bind(t.id));
   stmts.push(db.prepare('DELETE FROM lost_items WHERE tournament_id = ?').bind(t.id));
+  stmts.push(db.prepare('DELETE FROM notices WHERE tournament_id = ?').bind(t.id));
+  stmts.push(db.prepare('DELETE FROM closing_checks WHERE tournament_id = ?').bind(t.id));
   stmts.push(db.prepare('DELETE FROM report_links WHERE tournament_id = ?').bind(t.id));
   stmts.push(db.prepare('DELETE FROM team_reporters WHERE tournament_id = ?').bind(t.id));
   // 参加費の記録は消すが、発行した領収書の控え（receipts）は会計の記録として残す
@@ -2942,6 +2982,96 @@ route('POST', '/api/admin/tournaments/:id/lost', async ({ req, db, params, user 
   await db.prepare('INSERT INTO lost_items (id, tournament_id, image, note, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(uid(), t.id, b.image ? checkPhoto(b.image) : null, note, 'open', now(), now()).run();
   await bump(db, t.id);
+  return json({ ok: true });
+}, 'admin');
+
+// ----- お知らせ（保護者・コーチの画面のいちばん上に出す。画像も付けられる） -----
+route('POST', '/api/admin/tournaments/:id/notices', async ({ req, db, params, user }) => {
+  const t = await getTournament(db, params.id, user);
+  const b = await body(req);
+  const text = clip(b.text, 600);
+  if (!text) fail(400, 'お知らせの内容を入力してください');
+  const n = await db.prepare('SELECT COUNT(*) AS n, MAX(sort) AS mx FROM notices WHERE tournament_id = ?').bind(t.id).first();
+  if (n.n >= 30) fail(400, 'お知らせは30件までです。使わないものを削除してください');
+  await db.prepare('INSERT INTO notices (id, tournament_id, text, image, sort, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(uid(), t.id, text, b.image ? checkPhoto(b.image) : null, (n.mx || 0) + 1, 'on', now(), now()).run();
+  await bump(db, t.id);
+  return json({ ok: true });
+}, 'admin');
+route('PATCH', '/api/admin/notices/:nid', async ({ req, db, params, user }) => {
+  const it = await db.prepare('SELECT * FROM notices WHERE id = ?').bind(params.nid).first();
+  if (!it) fail(404, '見つかりません');
+  await getTournament(db, it.tournament_id, user);
+  const b = await body(req);
+  await db.prepare('UPDATE notices SET text = ?, image = ?, status = ?, sort = ?, updated_at = ? WHERE id = ?').bind(
+    b.text !== undefined ? clip(b.text, 600) || it.text : it.text,
+    b.image === null ? null : b.image ? checkPhoto(b.image) : it.image,
+    b.status === 'on' || b.status === 'off' ? b.status : it.status,
+    Number.isInteger(b.sort) ? b.sort : it.sort, now(), it.id).run();
+  await bump(db, it.tournament_id);
+  return json({ ok: true });
+}, 'admin');
+route('DELETE', '/api/admin/notices/:nid', async ({ db, params, user }) => {
+  const it = await db.prepare('SELECT tournament_id FROM notices WHERE id = ?').bind(params.nid).first();
+  if (!it) fail(404, '見つかりません');
+  await getTournament(db, it.tournament_id, user);
+  await db.prepare('DELETE FROM notices WHERE id = ?').bind(params.nid).run();
+  await bump(db, it.tournament_id);
+  return json({ ok: true });
+}, 'admin');
+
+// ----- 閉会の確認（チームごとの「確認済み」とメモ） -----
+route('GET', '/api/admin/tournaments/:id/closing', async ({ db, params, user }) => {
+  const t = await getTournament(db, params.id, user);
+  const rows = (await db.prepare('SELECT team_id, done, memo, updated_by, updated_at FROM closing_checks WHERE tournament_id = ?').bind(t.id).all()).results;
+  const fees = (await db.prepare('SELECT team_id, status FROM fees WHERE tournament_id = ?').bind(t.id).all()).results;
+  const fs = await db.prepare('SELECT amount FROM fee_settings WHERE tournament_id = ?').bind(t.id).first();
+  return json({ checks: Object.fromEntries(rows.map((r) => [r.team_id, { done: !!r.done, memo: r.memo || '', by: r.updated_by || '', at: r.updated_at }])),
+    fees: Object.fromEntries(fees.map((f) => [f.team_id, f.status])), feeUsed: !!(fs && fs.amount != null) || fees.length > 0 });
+}, 'admin');
+route('PATCH', '/api/admin/tournaments/:id/closing/:teamId', async ({ req, db, params, user }) => {
+  const t = await getTournament(db, params.id, user);
+  const tm = await db.prepare('SELECT tm.id FROM teams tm JOIN categories c ON c.id = tm.category_id WHERE tm.id = ? AND c.tournament_id = ?').bind(params.teamId, t.id).first();
+  if (!tm) fail(404, 'チームが見つかりません');
+  const b = await body(req);
+  const cur = (await db.prepare('SELECT * FROM closing_checks WHERE tournament_id = ? AND team_id = ?').bind(t.id, tm.id).first()) || {};
+  const done = b.done !== undefined ? (b.done ? 1 : 0) : cur.done || 0;
+  const memo = b.memo !== undefined ? clip(b.memo, 200) || null : cur.memo || null;
+  await db.prepare(`INSERT INTO closing_checks (tournament_id, team_id, done, memo, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tournament_id, team_id) DO UPDATE SET done = excluded.done, memo = excluded.memo, updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
+    .bind(t.id, tm.id, done, memo, user.name || '本部', now()).run();
+  return json({ ok: true });
+}, 'admin');
+
+// ----- LINEの定型文（団体ごと。大会をまたいで使う） -----
+// 大会運営者・スコア管理者は、発行した管理者の定型文を使う
+const tplOwner = (user) => (user.demo ? 'demo' : isStaffRole(user.role) ? user.parent_id || 'root' : user.id);
+route('GET', '/api/admin/msg-templates', async ({ db, user }) => {
+  const rows = (await db.prepare('SELECT id, name, body, sort, updated_at FROM msg_templates WHERE owner_id = ? ORDER BY sort, created_at').bind(tplOwner(user)).all()).results;
+  return json({ templates: rows });
+}, 'admin');
+route('POST', '/api/admin/msg-templates', async ({ req, db, user }) => {
+  const b = await body(req);
+  const name = clip(b.name, 40), text = clip(b.body, 2000);
+  if (!name || !text) fail(400, '名前と本文を入力してください');
+  const o = tplOwner(user);
+  const n = await db.prepare('SELECT COUNT(*) AS n, MAX(sort) AS mx FROM msg_templates WHERE owner_id = ?').bind(o).first();
+  if (n.n >= 50) fail(400, '定型文は50件までです');
+  const id = uid();
+  await db.prepare('INSERT INTO msg_templates (id, owner_id, name, body, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, o, name, text, (n.mx || 0) + 1, now(), now()).run();
+  return json({ ok: true, id });
+}, 'admin');
+route('PATCH', '/api/admin/msg-templates/:tid', async ({ req, db, params, user }) => {
+  const it = await db.prepare('SELECT * FROM msg_templates WHERE id = ? AND owner_id = ?').bind(params.tid, tplOwner(user)).first();
+  if (!it) fail(404, '見つかりません');
+  const b = await body(req);
+  await db.prepare('UPDATE msg_templates SET name = ?, body = ?, sort = ?, updated_at = ? WHERE id = ?')
+    .bind(b.name !== undefined ? clip(b.name, 40) || it.name : it.name, b.body !== undefined ? clip(b.body, 2000) || it.body : it.body,
+      Number.isInteger(b.sort) ? b.sort : it.sort, now(), it.id).run();
+  return json({ ok: true });
+}, 'admin');
+route('DELETE', '/api/admin/msg-templates/:tid', async ({ db, params, user }) => {
+  await db.prepare('DELETE FROM msg_templates WHERE id = ? AND owner_id = ?').bind(params.tid, tplOwner(user)).run();
   return json({ ok: true });
 }, 'admin');
 

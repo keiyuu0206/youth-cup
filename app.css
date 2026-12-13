@@ -2474,3 +2474,75 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .pmob .ps-rotbox { width: 258mm; height: 178mm; overflow: hidden; }
 .pmob .ps-rotbox.rot { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: translateX(178mm) rotate(90deg); }
 .pmob .ps-inner > .pk { height: 176mm; }
+
+/* ===== 表彰の確認 ===== */
+.award-card.has-late { border: 2px solid var(--live); }
+.award-alert { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--live-soft); color: var(--live); font-weight: 800; font-size: 0.9rem; }
+.award-list { display: grid; gap: 6px; }
+.award-row { border-radius: 10px; padding: 8px 10px; background: var(--surface-2); display: grid; gap: 4px; }
+.award-row.done { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.award-row.pending { background: var(--live-soft); }
+.award-row.provisional { background: var(--wait-soft); }
+.award-row.wait { opacity: 0.75; }
+.award-t { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.award-t b { overflow-wrap: anywhere; }
+.award-rank { flex: none; font-weight: 900; font-size: 0.85rem; min-width: 3.2em; }
+.award-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 0.8rem; color: var(--ink-2); }
+.award-row.pending .award-sub em { color: var(--live); font-style: normal; font-weight: 800; }
+.award-row.provisional .award-sub em { color: var(--wait-ink); font-style: normal; font-weight: 800; }
+.award-row.wait .award-sub em { font-style: normal; }
+.cl-cat-h { margin: 6px 0 -2px; font-size: 0.95rem; }
+
+/* ===== 閉会の確認 ===== */
+.closing { display: grid; gap: 10px; }
+.closing-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.closing-sum { font-size: 0.9rem; white-space: nowrap; }
+.closing-sum b { font-size: 1.2rem; }
+.closing-q { width: 100%; font-size: 1rem; padding: 10px 12px; }
+.closing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.closing-team { text-align: left; display: grid; gap: 4px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font: inherit; color: inherit; min-height: 64px; align-content: start; }
+.closing-team:active { transform: scale(0.98); }
+.closing-team.done { background: var(--turf-soft); border-color: var(--turf); }
+.cl-name { font-weight: 800; font-size: 1rem; overflow-wrap: anywhere; }
+.cl-cat { font-size: 0.75rem; color: var(--ink-3); }
+.cl-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.cl-f { font-size: 0.72rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.cl-f.rank { background: var(--surface-2); color: var(--ink); }
+.cl-f.rank.top { background: var(--bib-soft); color: var(--wait-ink); }
+.cl-f.warn { background: var(--live-soft); color: var(--live); }
+.cl-sheet .cl-big { border-radius: 12px; padding: 10px 12px; background: var(--surface-2); display: grid; gap: 2px; }
+.cl-big small { color: var(--ink-2); font-weight: 700; }
+.cl-big b { font-size: 1.35rem; }
+.cl-big.ok { background: var(--turf-soft); }
+.cl-big.warn { background: var(--live-soft); }
+.cl-big.warn b { color: var(--live); }
+.cl-open { display: grid; gap: 6px; margin-top: 6px; }
+.cl-m { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; }
+.cl-m em { font-style: normal; font-weight: 800; color: var(--wait-ink); }
+
+/* ===== お知らせ（本部での登録） ===== */
+.notice-items { display: grid; gap: 8px; margin-top: 10px; }
+.notice-item { display: flex; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.notice-item.off { opacity: 0.55; }
+.notice-item img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; flex: none; }
+.notice-item-b { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.notice-item-b p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ===== LINEの定型文 ===== */
+.tpl-list { display: grid; gap: 10px; max-height: 55vh; overflow-y: auto; }
+.tpl-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 6px; background: var(--surface); }
+.tpl-body { margin: 0; white-space: pre-wrap; font-family: var(--font); font-size: 0.82rem; background: var(--surface-2); padding: 8px 10px; border-radius: 8px; max-height: 9.5em; overflow: hidden; overflow-wrap: anywhere; }
+
+/* ===== 保護者の画面：お知らせ（いちばん上） ===== */
+.nb { margin-top: 12px; border-radius: 14px; border: 2px solid #f0b429; background: var(--wait-soft); padding: 10px 12px; color: var(--ink); }
+.nb-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nb-label { display: inline-flex; gap: 4px; align-items: center; font-weight: 900; font-size: 0.9rem; color: var(--wait-ink); }
+.nb-label .ico { width: 16px; height: 16px; }
+.nb-more { font: inherit; font-size: 0.8rem; font-weight: 800; color: var(--wait-ink); background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 2px 0; }
+.nb-list { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 3px; cursor: pointer; }
+.nb-list li { font-size: 0.92rem; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.nb-rest { margin: 4px 0 0; font-size: 0.8rem; color: var(--wait-ink); cursor: pointer; }
+.nb-full { display: grid; gap: 14px; }
+.nb-item p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 700; line-height: 1.6; }
+.nb-item img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+.award-row.upcoming .award-sub em { font-style: normal; font-weight: 700; }

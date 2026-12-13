@@ -3,6 +3,7 @@
 //  大会運営者　：スコアの登録・修正（確定済みの修正・取り消しを含む）、SNS画像の出力、忘れ物の登録
 import { api } from './web-api.js';
 import { openReportLink } from './web-report.js';
+import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
 import { openRetime, openWithdraw, openTmOpponent, teamReportPanel } from './web-ops.js';
 import { openMatchPoster, openResultPoster, openStandingsPoster, openLogoPoster, openBracketPoster } from './web-poster.js';
 import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
@@ -110,6 +111,7 @@ export async function scoreApp(root, me) {
         [pendN ? ['pending', `承認待ち（${pendN}）`] : null, ['all', '試合'],
           isOp ? ['ops', st.data.trPending ? `運営（${st.data.trPending}）` : '運営'] : null,
           ['standings', '順位'],
+          isOp ? ['closing', '閉会'] : null,
           isOp && t.mode !== 'simple' ? ['fees', '参加費'] : null,
           isOp && t.mode !== 'simple' ? ['lost', '忘れ物', (t.lost || []).length] : null, isOp && t.mode !== 'simple' ? ['sns', 'SNS'] : null].filter(Boolean).map(([k, l, n]) =>
           h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === k), 'aria-label': n ? `${l}（${n}件）` : null, onclick: () => { st.tab = k; draw(); } }, l, n ? h('span', { class: 'tab-n' }, n) : null))),
@@ -117,6 +119,7 @@ export async function scoreApp(root, me) {
         : st.tab === 'pending' && pendN ? pendingView(t, cat)
           : st.tab === 'standings' ? rankTab(t, cat)
           : st.tab === 'ops' && isOp ? opsView(t, cat)
+          : st.tab === 'closing' && isOp ? closingTab(t, cat)
           : st.tab === 'fees' && isOp && t.mode !== 'simple' ? feeTab(t) : st.tab === 'lost' && isOp && t.mode !== 'simple' ? lostView(t) : st.tab === 'sns' && isOp && t.mode !== 'simple' ? snsView(t, cat) : allView(t, cat),
       h('p', { class: 'sc-foot muted small' }, pendAll ? `この大会の承認待ち：全${pendAll}件` : '最新の情報は、右下の「更新」を押すと表示されます'),
       refreshButton(async () => { const r = await refresh(); return r === 'quiet' ? true : r; })));
@@ -252,6 +255,7 @@ export async function scoreApp(root, me) {
     const seg = st.rankView || (cat.config.format === 'knockout' ? 'bracket' : 'standings');
     const both = cat.config.format === 'league_knockout';
     return h('div', { class: 'stack' },
+      awardsCard(cat, { t, onInput: (m) => editor(t, cat, m) }),
       v ? h('section', { class: 'panel' }, h('h2', { style: { marginBottom: '6px', fontSize: '1rem' } }, v.title), v.body) : null,
       both ? h('div', { class: 'chips' }, [['standings', '順位表'], ['bracket', 'トーナメント']].map(([k, l]) =>
         h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(seg === k), onclick: () => { st.rankView = k; draw(); } }, l))) : null,
@@ -303,7 +307,26 @@ export async function scoreApp(root, me) {
             h('span', null, h('small', { class: 'muted' }, when(t, cat, m)), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
             h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openTmOpponent(st.data.categories, cat, m, nm(m, real), opp, afterOps) }, opp ? '相手を変更' : '相手を登録'));
         })) : null,
+      h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'LINEの定型文'),
+        h('p', { class: 'muted small', style: { margin: '0 0 8px' } }, '会場でのお願い・結果の報告方法など、毎回送る連絡をボタン1つでLINEに送れます。'),
+        h('button', { class: 'btn btn-line btn-block', type: 'button', onclick: () => openTemplates(t, { onNotice: (text) => noticeFromText(t, text) }) }, 'LINEの定型文を開く')),
+      h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'お知らせ（保護者の画面のいちばん上）'),
+        noticesPanel(t, t.notices, reload, { pickTemplate: (cb) => pickTemplate(t, cb) })),
       pendTop ? null : tr);
+  }
+
+  // 定型文の文から、お知らせを作る
+  async function noticeFromText(t, text) {
+    if (await run(() => api('POST', `/api/admin/tournaments/${t.id}/notices`, { text }), 'お知らせに追加しました（保護者の画面のいちばん上に出ます）')) reload();
+  }
+
+  // 閉会：表彰の確認と、チームごとの確認（順位・参加費・残りの試合・メモ）
+  var closingEl;
+  function closingTab(t, cat) {
+    const cats = st.data.categories;
+    const onInput = (m, c) => editor(t, c || cat, m);
+    if (!closingEl || closingEl.rev !== st.data.rev) { closingEl = closingView(t, cats, { onInput }); closingEl.rev = st.data.rev; }
+    return h('div', { class: 'stack' }, ...cats.map((c) => { const a = awardsCard(c, { t, onInput: (m) => editor(t, c, m) }); return a && cats.length > 1 ? h('div', null, h('h3', { class: 'cl-cat-h' }, c.name), a) : a; }), closingEl);
   }
 
   // SNS画像（大会運営者）：試合結果・結果一覧の画像を出力する

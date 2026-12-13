@@ -6,6 +6,7 @@ import { openPrintDialog, printParking, periodText as printPeriod } from './web-
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
 import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts, periodLabel } from './web-ui.js';
 import { openReportLink } from './web-report.js';
+import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
 import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
 import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
 
@@ -1587,6 +1588,7 @@ async function tournamentView(root, id, navigate) {
         h('button', { class: 'btn', type: 'button', onclick: () => openRetime(cat) }, '時間の調整'),
         simple() ? null : h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
         h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
+        isViewer() ? null : h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates(t, { readOnly: ro(), onNotice: ro() ? null : (text) => noticeFromText(t, text) }) }, 'LINEの定型文'),
         t.status === 'draft' ? null : h('a', { class: 'btn', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます' }, '保護者の画面を見る'),
         ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
         ro() ? null : h('button', { class: 'btn btn-danger', type: 'button', onclick: () => openWithdraw(t, cat) }, '棄権・キャンセル')),
@@ -1606,6 +1608,7 @@ async function tournamentView(root, id, navigate) {
               h('button', { class: 'btn btn-sm btn-line', type: 'button', onclick: () => openLateLine(late, lineText, nm, cfg) }, 'LINEで送る文を作る'),
               h('button', { class: 'btn btn-sm', type: 'button', onclick: () => go('results') }, '結果を入力'))]
             : h('p', { class: 'muted small', style: { margin: 0 } }, '時間を過ぎて結果が届いていない試合はありません')) : null,
+        awardsCard(cat, { t, onInput: () => go('results') }),
         finishCard(cat, card),
         card('試合の進み具合',
           h('div', { class: 'dash-big' }, h('b', null, `${rate}`), h('span', null, '%'), h('small', null, `${done.length} / ${all.length} 試合が確定`)),
@@ -2165,8 +2168,8 @@ async function tournamentView(root, id, navigate) {
   }
 
   function categoryView(t, cat, editable) {
-    const subs = isOp() ? [['dash', 'ダッシュボード'], ['schedule', '日程'], ['results', '結果'], ['standings', '順位'], simple() ? null : ['fees', '参加費']].filter(Boolean)
-      : [['dash', 'ダッシュボード'], ['settings', '設定'], ['teams', `チーム（${cat.teams.length}）`], ['schedule', '組み分け・日程'], ['results', '結果'], ['standings', '順位'], isViewer() || simple() ? null : ['fees', '参加費']].filter(Boolean);
+    const subs = isOp() ? [['dash', 'ダッシュボード'], ['schedule', '日程'], ['results', '結果'], ['standings', '順位'], ['closing', '閉会の確認'], ['notices', `お知らせ${noticeN()}`], simple() ? null : ['fees', '参加費']].filter(Boolean)
+      : [['dash', 'ダッシュボード'], ['settings', '設定'], ['teams', `チーム（${cat.teams.length}）`], ['schedule', '組み分け・日程'], ['results', '結果'], ['standings', '順位'], isViewer() ? null : ['closing', '閉会の確認'], isViewer() ? null : ['notices', `お知らせ${noticeN()}`], isViewer() || simple() ? null : ['fees', '参加費']].filter(Boolean);
     if (simple() && st.sub === 'fees') st.sub = 'dash';
     const pending = cat.matches.filter((m) => m.status === 'provisional').length;
     const idx = data.categories.findIndex((c) => c.id === cat.id);
@@ -2197,7 +2200,30 @@ async function tournamentView(root, id, navigate) {
             : st.sub === 'schedule' ? scheduleTab(t, cat, editable)
               : st.sub === 'results' ? resultsTab(t, cat)
                 : st.sub === 'fees' ? feeTab(t)
+                : st.sub === 'closing' ? closingTab(t, cat)
+                : st.sub === 'notices' ? noticesTab(t)
                   : standingsTab(t, cat))));
+  }
+
+  // ----- 閉会の確認・お知らせ -----
+  function noticeN() { const n = (data.notices || []).filter((x) => x.status !== 'off').length; return n ? `（${n}）` : ''; }
+  async function noticeFromText(t, text) {
+    if (await run(() => api('POST', `/api/admin/tournaments/${t.id}/notices`, { text }), 'お知らせに追加しました（保護者の画面のいちばん上に出ます）')) { st.sub = 'notices'; store.set(`a:${id}:sub`, 'notices'); await reload(); }
+  }
+  var closingEl;
+  function closingTab(t, cat) {
+    if (!closingEl || closingEl.ver !== data) { closingEl = closingView(t, data.categories, { onInput: () => { st.sub = 'results'; store.set(`a:${id}:sub`, 'results'); render(); } }); closingEl.ver = data; }
+    return h('div', { class: 'stack' },
+      h('div', { class: 'dash-grid' }, data.categories.map((c) => { const a = awardsCard(c, { t, onInput: () => { st.sub = 'results'; render(); } }); if (a && data.categories.length > 1) a.querySelector('h3').prepend(`${c.name}　`); return a; })),
+      h('section', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, '閉会の確認（チームごと）'), closingEl));
+  }
+  function noticesTab(t) {
+    return h('div', { class: 'stack' },
+      h('section', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'お知らせ（保護者・コーチの画面のいちばん上）'),
+        noticesPanel(t, data.notices, () => reload(), { pickTemplate: (cb) => pickTemplate(t, cb) })),
+      h('section', { class: 'panel' }, h('h2', { style: { marginTop: 0 } }, 'LINEの定型文'),
+        h('p', { class: 'muted small' }, '会場でのお願い・レギュレーション・結果の報告方法など、毎回送る連絡を登録しておくと、ボタン1つでLINEに送れます。ほかの大会でも使えます。'),
+        h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates(t, { onNotice: (text) => noticeFromText(t, text) }) }, 'LINEの定型文を開く')));
   }
 
   // ----- 参加費・領収書（大会全体。カテゴリをまたいで1つの画面） -----

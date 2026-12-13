@@ -1,6 +1,7 @@
 import { api } from './web-api.js';
 import { printParking } from './web-print.js';
 import { outlineWeb } from './web-outline.js';
+import { noticeBox } from './web-closing.js';
 import { drawPoster, drawStandingsImage } from './web-poster.js';
 import { h, mount, store, poller, formatDate, toHHMM, icon, sheet, todayStr, nowMin, manualLink, markFetched, refreshButton, saveImages, mapUrl, catBadges } from './web-ui.js';
 import { scheduleView, standingsView, bracketView, teamsView, teamMap, sideInfo, codeMap, winnerSide, crest, courtName, matchLength, matchLengthFor, statusOf, dayOf, dayTotal, dayLabel, dayDate, todayIndex, absMin, setRefereeMode, refereeMode, finalRankingView } from './web-views.js';
@@ -151,7 +152,7 @@ export async function viewer(root, slug, opts = {}) {
 
     const body = h('main');
     const sponsors = t.sponsors || [];
-    const content = h('div', { class: `wrap${st.tab === 'bracket' ? ' wrap-bracket' : ''}` }, seg, lostBar(t), sponsorTop(sponsors), body,
+    const content = h('div', { class: `wrap${st.tab === 'bracket' ? ' wrap-bracket' : ''}` }, open ? null : noticeBox(t), seg, lostBar(t), sponsorTop(sponsors), body,
       sponsorAll(sponsors),
       h('div', { class: 'share-row' },
         h('button', { class: 'btn', type: 'button', onclick: () => snsMode(t, cat, ctx) }, icon('share'), 'SNSに投稿する画像'),
