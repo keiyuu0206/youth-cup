@@ -846,7 +846,12 @@ async function etagOf(path, body) {
   return etags[path];
 }
 
-async function serveStatic(req, url) {
+async function serveStatic(req, url, env = {}) {
+  if (url.pathname === '/robots.txt') return new Response(robotsTxt(env, url), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+  if (url.pathname === '/sitemap.xml') {
+    if (!isSales(env)) return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return new Response(sitemapXml(url), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+  }
   // アイコン（ブックマーク・ホーム画面・タブ）。変わらないので長くキャッシュしてよい
   if (url.pathname === '/favicon.svg') return new Response(FAVICON_SVG, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' } });
   const iconPath = url.pathname === '/favicon.ico' ? '/favicon-32.png' : url.pathname;
@@ -887,8 +892,25 @@ async function serveStatic(req, url) {
       .replace("img-src 'self' data: blob: https://profile.line-scdn.net", "img-src 'self' data: blob: https://profile.line-scdn.net https://obs.line-scdn.net");
   }
   if (req.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers });
-  // それ以外の画面のURL（/admin, /t/..., /r/...）はすべて index.html を返し、画面側で振り分ける
+  // それ以外の画面のURL（/admin, /t/..., /r/...）はすべて index.html を返し、画面側で振り分ける。
+  // 画面にないURLは、表示は同じ（「ページが見つかりません」）のまま、検索エンジン向けに 404 を返す
+  if (!file && !isAppPath(url.pathname)) return new Response(body, { status: 404, headers: { ...headers, 'Cache-Control': 'no-cache' } });
   return new Response(body, { headers });
+}
+// 画面（web-app.js の route）が受け持つURL
+function isAppPath(pathname) {
+  const p = pathname.replace(/\/+$/, '') || '/';
+  return p === '/' || p === '/index.html' || /^\/admin(\/|$)/.test(p) || p === '/open' || /^\/open\/[a-z0-9]+$/.test(p)
+    || /^\/rcpt\/[a-z0-9]{24}$/.test(p) || p === '/rep' || /^\/rep\/(team\/)?[a-z0-9]{24}$/.test(p) || /^\/[tr]\/[^/]+$/.test(p);
+}
+// 検索エンジン向け：販売用は紹介ページと規約だけを載せる（大会のページ・管理画面は載せない）。INFINITY版は載せない
+function robotsTxt(env, url) {
+  if (!isSales(env)) return 'User-agent: *\nDisallow: /\n';
+  return `User-agent: *\nAllow: /$\nAllow: /lp/\nAllow: /legal\nAllow: /privacy\nAllow: /terms\nDisallow: /admin\nDisallow: /api/\nDisallow: /t/\nDisallow: /r/\nDisallow: /rep\nDisallow: /rcpt/\nDisallow: /open\nDisallow: /demo\nDisallow: /img/\n\nSitemap: https://${url.host}/sitemap.xml\n`;
+}
+function sitemapXml(url) {
+  const pages = [['/', '1.0'], ['/legal', '0.3'], ['/privacy', '0.3'], ['/terms', '0.3']];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(([u, pr]) => `  <url><loc>https://${url.host}${u}</loc><priority>${pr}</priority></url>`).join('\n')}\n</urlset>\n`;
 }
 
 // ---------- ルーティング ----------
@@ -953,10 +975,10 @@ export default {
       try {
         await ensureSchema(env.DB);
         const sc = await leaveDemo(req, env, env.DB);
-        if (sc) return withCookies(await serveStatic(req, url), sc);
+        if (sc) return withCookies(await serveStatic(req, url, env), sc);
       } catch (e) { console.error(e); }
     }
-    if (!url.pathname.startsWith('/api/')) return serveStatic(req, url);
+    if (!url.pathname.startsWith('/api/')) return serveStatic(req, url, env);
     // チーム関係者向けの結果の登録（/api/rel/）は終了。データ（PINなど）は残し、操作だけを受け付けない
     if (url.pathname.startsWith('/api/rel/')) return json({ error: 'チーム関係者向けの結果の登録は終了しました。試合結果は大会本部で登録します。' }, 410);
     try {
