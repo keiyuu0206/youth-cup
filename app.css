@@ -2630,3 +2630,13 @@ body.v2 .myteam-head strong { padding-right: 0; }
   .tl-copy .ico { display: none; }
   .tl-go { display: none; }
 }
+/* 担当の大会：1つの大会を細く（日付の順の一覧の中） */
+.agenda .tour-card { padding: 10px 14px; gap: 12px; }
+.agenda .tc-logo { width: 40px; height: 40px; border-radius: 10px; }
+.agenda .tc-top { gap: 4px; }
+.agenda .tc-top .state-badge, .agenda .tc-top .tag, .agenda .tc-top .sc-badge { font-size: 0.7rem; padding: 1px 7px; }
+.agenda .tc-main .age-badges { margin: 0; }
+.agenda .tc-name { font-size: 1rem; }
+.agenda .tc-meta { font-size: 0.78rem; }
+.agenda .tc-go { font-size: 1.3rem; }
+.agenda .ag-items:has(.tour-card) { grid-template-columns: 1fr; gap: 8px; }

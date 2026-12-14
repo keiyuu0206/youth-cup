@@ -584,14 +584,12 @@ export function tourCard(t, { onOpen, extra, dup } = {}) {
   const draft = t.ready === false;
   const body = [
     t.logo ? h('img', { class: 'tc-logo', src: t.logo, alt: '' }) : h('span', { class: 'tc-logo ph', 'aria-hidden': 'true' }, icon('trophy')),
+    // 1行目：カテゴリ・状態・承認待ちなどを横に並べる。2行目：大会名。3行目：会場（日付は一覧の見出しにある）
     h('span', { class: 'tc-main' },
-      h('span', { class: 'tc-top' }, stateBadge(t.status), extra || null),
-      catBadges(t.categories, { size: 'lg', fallbackName: t.name }),
+      h('span', { class: 'tc-top' }, catBadges(t.categories, { size: 'md', fallbackName: t.name }), stateBadge(t.status), extra || null),
       h('strong', { class: 'tc-name' }, t.name),
-      h('span', { class: 'tc-meta' }, periodLabel(t)),
       dup ? h('span', { class: 'tc-dup' }, '同じ名前の大会があります。カテゴリと日付で確かめてください') : null,
-      t.venue ? h('span', { class: 'tc-meta' }, t.venue) : null,
-      draft ? h('span', { class: 'tc-meta' }, '公開されると開けます') : null),
+      t.venue || draft ? h('span', { class: 'tc-meta' }, [t.venue, draft ? '公開されると開けます' : ''].filter(Boolean).join('　')) : null),
     draft ? null : h('span', { class: 'tc-go', 'aria-hidden': 'true' }, '›'),
   ];
   return draft ? h('div', { class: `tour-card s-${t.status} is-draft${dup ? ' is-dup' : ''}`, 'aria-disabled': 'true' }, body)
