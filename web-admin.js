@@ -1390,6 +1390,31 @@ async function listView(root, navigate) {
     isViewer() || (SALES && isSuperUser()) ? null : h('div', { class: 't-actions' },
       h('button', { class: 'link-btn', type: 'button', onclick: () => openCopyDialog(t, navigate) }, icon('list'), 'この大会をコピー')));
 
+  // 日付の順の一覧で使う、1行の大会（縦に長くならないように）。カテゴリは小さな札で、押すとそのカテゴリを開く
+  const catChip = (t, c) => {
+    const txt = !c.team_count ? 'チーム登録から' : !c.match_count ? '日程づくりから' : c.done_count === c.match_count ? '全試合確定' : `確定 ${c.done_count}/${c.match_count}`;
+    const pct = c.match_count ? Math.round((c.done_count / c.match_count) * 100) : 0;
+    return h('button', { class: `tl-cat${!c.team_count || !c.match_count ? ' todo' : ''}`, type: 'button', style: `--age:${ageColor(c.name)};--pct:${pct}%`,
+      onclick: (e) => { e.stopPropagation(); openCategory(t, c); } },
+      h('b', null, c.name), h('span', null, txt), c.pending_count ? h('em', null, `仮${c.pending_count}`) : null);
+  };
+  const tRow = (t) => h('article', { class: `tl-row s-${t.status}${dupOf(t) > 1 ? ' is-dup' : ''}`, onclick: () => navigate(`/admin/t/${t.id}`) },
+    t.logo ? h('img', { class: 'tl-logo', src: t.logo, alt: '' }) : h('span', { class: 'tl-logo ph' }, icon('ball')),
+    h('div', { class: 'tl-main' },
+      h('div', { class: 'tl-top' }, stateBadge(t.status),
+        t.mode === 'simple' ? h('span', { class: 'tag mode-tag' }, 'かんたん') : null,
+        isSuperUser() || isViewer() ? h('span', { class: 'tag owner' }, ownerLabel(t)) : null,
+        t.shared ? h('span', { class: 'tag shared' }, '共有') : null),
+      h('a', { class: 'tl-name', href: `/admin/t/${t.id}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); navigate(`/admin/t/${t.id}`); } }, t.name),
+      dupOf(t) > 1 ? h('span', { class: 'tc-dup' }, '同じ名前の大会があります') : null,
+      t.venue ? h('span', { class: 'tl-meta' }, icon('pin'), t.venue) : null),
+    h('div', { class: 'tl-cats' }, t.categories.map((c) => catChip(t, c)),
+      t.shared || isViewer() || (SALES && isSuperUser()) || (oneCategory() && t.categories.length) ? null
+        : h('button', { class: 'tl-cat add', type: 'button', onclick: (e) => { e.stopPropagation(); navigate(`/admin/t/${t.id}?add=1`); } }, '＋ カテゴリ')),
+    isViewer() || (SALES && isSuperUser()) ? null : h('button', { class: 'tl-copy', type: 'button', title: 'この大会をコピー', 'aria-label': 'この大会をコピー',
+      onclick: (e) => { e.stopPropagation(); openCopyDialog(t, navigate); } }, icon('list'), h('span', null, 'コピー')),
+    icon('chevron', 'tl-go'));
+
   // 地域管理者：全体管理者から共有された大会は、自分の大会とは分けて表示する
   const sharedList = tournaments.filter((t) => t.shared);
   const own = tournaments.filter((t) => !t.shared);
@@ -1418,7 +1443,7 @@ async function listView(root, navigate) {
       own.length ? null : h('div', { class: 'panel empty', style: { marginTop: '16px' } },
         h('p', { style: { marginTop: 0 } }, '大会はまだありません。'),
         salesSuper ? null : h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '最初の大会を作成')),
-      own.length ? agendaList(own, tCard) : null,
+      own.length ? agendaList(own, tRow) : null,
       sharedList.length ? h('section', null, h('h3', { class: 'group-title' }, '全体管理者から共有された大会'),
         h('p', { class: 'muted small', style: { margin: '-4px 0 10px' } }, '閲覧と、コピーして自分の大会を作ることができます（編集はできません）。'),
         h('div', { class: 't-grid' }, sharedList.map(tCard))) : null));

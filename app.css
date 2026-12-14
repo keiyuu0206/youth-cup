@@ -2594,3 +2594,39 @@ body.v2 .myteam-head strong { padding-right: 0; }
   .ag-gap { padding-left: 64px; }
   .ag-date { top: 60px; }
 }
+
+/* 日付の順の一覧：1行の大会 */
+.tl-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto 16px; gap: 6px 14px; align-items: center; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.tl-row:hover { border-color: var(--ink-3); }
+.tl-row.s-live { box-shadow: inset 4px 0 0 #dc2626; }
+.tl-row.is-dup { border-color: #f59e0b; }
+.tl-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: contain; box-shadow: 0 0 0 1px var(--line); background: var(--surface); }
+.tl-logo.ph { display: grid; place-items: center; background: var(--turf-soft); color: var(--turf); box-shadow: none; }
+.tl-logo.ph .ico { width: 20px; height: 20px; }
+.tl-main { display: grid; gap: 2px; min-width: 0; }
+.tl-top { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tl-top .tag, .tl-top .state-badge { font-size: 0.68rem; padding: 1px 7px; }
+.tl-name { font-weight: 900; font-size: 1.02rem; color: var(--ink); text-decoration: none; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-meta { display: inline-flex; gap: 4px; align-items: center; font-size: 0.78rem; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-meta .ico { width: 13px; height: 13px; flex: none; }
+.tl-row .tc-dup { font-size: 0.72rem; }
+.tl-cats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.tl-cat { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 0.78rem; padding: 4px 10px 4px 4px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; color: var(--ink);
+  background: linear-gradient(90deg, var(--turf-soft) var(--pct, 0%), var(--surface) var(--pct, 0%)); white-space: nowrap; }
+.tl-cat b { background: var(--age, var(--ink)); color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 0.75rem; }
+.tl-cat.todo span { color: #b45309; font-weight: 800; }
+.tl-cat em { font-style: normal; font-weight: 800; color: var(--live); }
+.tl-cat.add { padding: 4px 10px; color: var(--ink-2); border-style: dashed; background: none; }
+.tl-copy { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 0.75rem; color: var(--ink-2); background: none; border: 0; padding: 6px; border-radius: 8px; cursor: pointer; }
+.tl-copy:hover { background: var(--surface-2); }
+.tl-copy .ico { width: 16px; height: 16px; flex: none; }
+.tl-go { width: 16px; height: 16px; color: var(--ink-3); }
+.ag-items:has(.tl-row) { grid-template-columns: 1fr; gap: 8px; }
+@media (max-width: 760px) {
+  .tl-row { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 10px 12px; }
+  .tl-logo { width: 36px; height: 36px; }
+  .tl-cats { grid-column: 1 / -1; justify-content: flex-start; }
+  .tl-copy { grid-column: 3; grid-row: 1; align-self: start; border: 1px solid var(--line); padding: 4px 8px; }
+  .tl-copy .ico { display: none; }
+  .tl-go { display: none; }
+}
