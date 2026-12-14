@@ -211,7 +211,19 @@ export function runPrint(doc, fileTitle, pageCss = '', onAfter = null) {
   const title = document.title;
   document.title = fileTitle;
   document.body.classList.add('printing');
-  window.addEventListener('afterprint', () => { document.title = title; if (onAfter) setTimeout(onAfter, 300); }, { once: true });
+  // スマホ（特にiPhone）は、画面の幅（約390px）のまま印刷の割り付けをするため、表が細く折り返されてページが増える。
+  // 印刷の間だけ画面の幅をA4の幅（約800px）として扱わせ、プレビューと同じ割り付けにする。終わったら元に戻す
+  const vp = isMobilePrint() && window.innerWidth < 800 ? document.querySelector('meta[name="viewport"]') : null;
+  const vpOld = vp ? vp.getAttribute('content') : '';
+  let restored = !vp;
+  const restoreVp = () => { if (restored) return; restored = true; vp.setAttribute('content', vpOld); document.removeEventListener('touchstart', onTouch, true); };
+  const onTouch = () => restoreVp();
+  if (vp) {
+    vp.setAttribute('content', 'width=800, viewport-fit=cover');
+    // 印刷の画面を閉じたあと、画面に触れたら元に戻す（afterprint が来ない端末のため）
+    setTimeout(() => document.addEventListener('touchstart', onTouch, true), 1500);
+  }
+  window.addEventListener('afterprint', () => { document.title = title; setTimeout(restoreVp, 300); if (onAfter) setTimeout(onAfter, 300); }, { once: true });
   const imgs = [...root.querySelectorAll('img')].filter((img) => !img.complete);
   const loaded = Promise.all(imgs.map((img) => new Promise((ok) => { img.onload = ok; img.onerror = ok; })));
   Promise.race([loaded, new Promise((ok) => setTimeout(ok, 4000))]).then(() => setTimeout(() => window.print(), 120));
