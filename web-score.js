@@ -6,7 +6,7 @@ import { openReportLink } from './web-report.js';
 import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
 import { openRetime, openWithdraw, openTmOpponent, teamReportPanel } from './web-ops.js';
 import { openMatchPoster, openResultPoster, openStandingsPoster, openLogoPoster, openBracketPoster } from './web-poster.js';
-import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, agendaList, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
 import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, absMin, crest, refBadge, setRefereeMode, isRankLeague, dayDate, matchLengthFor, standingsView, bracketView, finishedTeamsView, tmSide } from './web-views.js';
 
 const STATUS = { published: '公開中', live: '開催中', finished: '終了' };
@@ -40,8 +40,8 @@ export async function scoreApp(root, me) {
     const dupOf = nameCounts(all);
     mount(root, header(), h('main', { class: 'wrap sc-main' },
       h('h2', { class: 'sc-title' }, '担当する大会'),
-      tournaments.length ? h('div', { class: 'tour-list' }, sortByState(tournaments).map((t) => tourCard(t, { onOpen: () => open(t.id), dup: dupOf(t) > 1,
-        extra: t.pending ? h('span', { class: 'sc-badge' }, `承認待ち ${t.pending}`) : null })))
+      tournaments.length ? agendaList(tournaments, (t) => tourCard(t, { onOpen: () => open(t.id), dup: dupOf(t) > 1,
+        extra: t.pending ? h('span', { class: 'sc-badge' }, `承認待ち ${t.pending}`) : null }))
         : h('p', { class: 'empty' }, '結果を入力できる大会はまだありません。担当する大会が公開されると、ここから開けます。'),
       drafts.length ? [h('h3', { class: 'sc-title', style: { marginTop: '18px', fontSize: '0.95rem' } }, '準備中の大会'),
         h('div', { class: 'tour-list' }, drafts.map((t) => tourCard(t, { dup: dupOf(t) > 1 })))] : null));

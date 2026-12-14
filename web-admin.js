@@ -4,7 +4,7 @@ import { openSnsChooser } from './web-poster.js';
 import { PREFS, parseLine, buildIndex, matchRow, teamName, splitSuffix, normKey, looseKey } from './web-teammaster.js';
 import { openPrintDialog, printParking, periodText as printPeriod } from './web-print.js';
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
-import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts, periodLabel } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, agendaList, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts, periodLabel } from './web-ui.js';
 import { openReportLink } from './web-report.js';
 import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
 import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
@@ -384,8 +384,8 @@ async function operatorDesk(root, path, navigate) {
   const dupOf = nameCounts(list);
   mount(root, adminHeader('大会運営', navigate), h('main', { class: 'wrap wide' },
     h('h2', { class: 'op-title' }, '担当の大会'),
-    list.length ? h('div', { class: 'tour-list' }, sortByState(list).map((t) => tourCard(t, { onOpen: () => navigate(`/admin/t/${t.id}`), dup: dupOf(t) > 1,
-      extra: t.pending ? h('span', { class: 'tag alert' }, `承認待ち ${t.pending}`) : null })))
+    list.length ? agendaList(list, (t) => tourCard(t, { onOpen: () => navigate(`/admin/t/${t.id}`), dup: dupOf(t) > 1,
+      extra: t.pending ? h('span', { class: 'tag alert' }, `承認待ち ${t.pending}`) : null }))
       : h('p', { class: 'empty' }, '担当の大会がありません')));
 }
 
@@ -1393,10 +1393,7 @@ async function listView(root, navigate) {
   // 地域管理者：全体管理者から共有された大会は、自分の大会とは分けて表示する
   const sharedList = tournaments.filter((t) => t.shared);
   const own = tournaments.filter((t) => !t.shared);
-  // 日付順：これからの大会は日付の近い順、終了した大会は新しい順
-  const byDate = (a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999'));
-  const live = own.filter((t) => t.status !== 'finished').sort(byDate);
-  const done = own.filter((t) => t.status === 'finished').sort((a, b) => byDate(b, a));
+  // 日付の順に、日付の見出しを付けて並べる（agendaList）
   mount(root,
     adminHeader('大会運営', navigate, false),
     h('main', { class: 'wrap wide', style: { marginTop: '20px' } },
@@ -1421,8 +1418,7 @@ async function listView(root, navigate) {
       own.length ? null : h('div', { class: 'panel empty', style: { marginTop: '16px' } },
         h('p', { style: { marginTop: 0 } }, '大会はまだありません。'),
         salesSuper ? null : h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '最初の大会を作成')),
-      live.length ? h('div', { class: 't-grid' }, live.map(tCard)) : null,
-      done.length ? h('section', null, h('h3', { class: 'group-title' }, '終了した大会'), h('div', { class: 't-grid' }, done.map(tCard))) : null,
+      own.length ? agendaList(own, tCard) : null,
       sharedList.length ? h('section', null, h('h3', { class: 'group-title' }, '全体管理者から共有された大会'),
         h('p', { class: 'muted small', style: { margin: '-4px 0 10px' } }, '閲覧と、コピーして自分の大会を作ることができます（編集はできません）。'),
         h('div', { class: 't-grid' }, sharedList.map(tCard))) : null));

@@ -2552,3 +2552,45 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .tpl-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tpl-edit { width: 100%; font-size: 0.85rem; line-height: 1.55; min-height: 9em; resize: vertical; }
 .modal-wide .tpl-list { max-height: none; overflow: visible; }
+
+/* ===== 大会の一覧：日付の順（アジェンダ） ===== */
+.agenda { margin-top: 14px; }
+.ag-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: thin; }
+.ag-chip { flex: none; width: 54px; display: grid; justify-items: center; gap: 1px; padding: 7px 0 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); font: inherit; color: var(--ink); cursor: pointer; }
+.ag-chip:disabled { cursor: default; opacity: 0.55; }
+.ag-chip b { font-size: 1.15rem; line-height: 1.1; }
+.ag-chip-wd { font-size: 0.7rem; font-weight: 700; color: var(--ink-2); }
+.ag-chip.sun .ag-chip-wd, .ag-chip.sun b { color: #dc2626; }
+.ag-chip.sat .ag-chip-wd, .ag-chip.sat b { color: #2563eb; }
+.ag-chip.today { background: var(--ink); border-color: var(--ink); }
+.ag-chip.today b, .ag-chip.today .ag-chip-wd { color: var(--surface); }
+.ag-chip.has { border-color: var(--turf); box-shadow: inset 0 -3px 0 var(--turf); }
+.ag-dot { font-style: normal; font-size: 0.62rem; color: var(--turf); min-height: 0.9em; line-height: 1; font-weight: 800; }
+.ag-chip.today .ag-dot { color: var(--lime, #c8ff3d); }
+.ag-month { font-size: 1.05rem; font-weight: 900; margin: 22px 0 4px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+.ag-day { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.ag-date { position: sticky; top: 72px; align-self: start; display: grid; justify-items: center; gap: 2px; padding: 6px 0; border-radius: 14px; }
+.ag-date b { font-size: 2rem; font-weight: 900; line-height: 1; }
+.ag-wd { font-size: 0.8rem; font-weight: 700; color: var(--ink-2); }
+.ag-date.sun b, .ag-date.sun .ag-wd { color: #dc2626; }
+.ag-date.sat b, .ag-date.sat .ag-wd { color: #2563eb; }
+.ag-rel { font-size: 0.72rem; font-weight: 900; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+.ag-day.is-today .ag-date { background: var(--ink); }
+.ag-day.is-today .ag-date b, .ag-day.is-today .ag-wd { color: var(--surface); }
+.ag-day.is-today .ag-rel { background: var(--lime, #c8ff3d); color: #0a0c0b; }
+.ag-items { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); align-items: start; min-width: 0; }
+.ag-item { display: grid; gap: 6px; min-width: 0; }
+.ag-span { justify-self: start; font-size: 0.78rem; font-weight: 800; padding: 2px 10px; border-radius: 999px; background: var(--turf-soft); color: var(--turf); }
+.ag-none { margin: 0; align-self: center; color: var(--ink-3); font-size: 0.9rem; }
+.ag-gap { padding: 8px 0 8px 90px; font-size: 0.85rem; color: var(--ink-3); border-bottom: 1px dashed var(--line); }
+.ag-past { margin-top: 26px; }
+.ag-past > summary { cursor: pointer; font-weight: 800; padding: 12px 16px; border-radius: 12px; background: var(--surface-2); list-style: none; }
+.ag-past > summary::before { content: '▸ '; }
+.ag-past[open] > summary::before { content: '▾ '; }
+.ag-past .ag-date { position: static; }
+@media (max-width: 600px) {
+  .ag-day { grid-template-columns: 54px minmax(0, 1fr); gap: 10px; }
+  .ag-date b { font-size: 1.5rem; }
+  .ag-gap { padding-left: 64px; }
+  .ag-date { top: 60px; }
+}

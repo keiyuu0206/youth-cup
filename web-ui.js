@@ -470,6 +470,75 @@ export function sortByState(list) {
   return [...list].sort((a, b) => (rank[a.status] ?? 2) - (rank[b.status] ?? 2)
     || (a.status === 'finished' ? String(b.date || '').localeCompare(String(a.date || '')) : String(a.date || '').localeCompare(String(b.date || ''))));
 }
+// ---------- 大会を日付の順に並べる（アジェンダ：日付の見出し＋その日の大会） ----------
+// 今日より前に終わった大会・終了した大会は下の「過去の大会」にまとめ、日付のない大会は「日付未定」に。
+// 何日間かの大会で、いま開催中のものは「今日」の欄に出す
+const WD = '日月火水木金土';
+const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dOf = (s) => new Date(`${s}T00:00:00`);
+const addD = (s, n) => { const d = dOf(s); d.setDate(d.getDate() + n); return ymdOf(d); };
+const diffD = (a, b) => Math.round((dOf(b) - dOf(a)) / 86400000);
+export function agendaList(list, item, { emptyText = '大会はまだありません。', pastLabel = '過去の大会' } = {}) {
+  const today = todayStr();
+  const endOf = (t) => (t.end_date && t.end_date > t.date ? t.end_date : t.date);
+  const undated = list.filter((t) => !t.date);
+  const past = list.filter((t) => t.date && (t.status === 'finished' || endOf(t) < today))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const upcoming = list.filter((t) => t.date && !past.includes(t));
+  // 表示する日：開催中（今日が期間の中）なら今日、それ以外は開始日
+  const dayOfT = (t) => (t.date <= today && endOf(t) >= today ? today : t.date);
+  const byDay = new Map();
+  for (const t of upcoming) { const d = dayOfT(t); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(t); }
+  for (const arr of byDay.values()) arr.sort((a, b) => (a.status === 'live' ? -1 : 0) - (b.status === 'live' ? -1 : 0) || String(a.name).localeCompare(String(b.name), 'ja'));
+  if (!byDay.has(today)) byDay.set(today, []); // 今日の欄はいつも出す（予定なしでも）
+  const days = [...byDay.keys()].sort();
+  const rel = (d) => { const n = diffD(today, d); return n === 0 ? '今日' : n === 1 ? '明日' : n > 1 && n < 7 ? `${n}日後` : ''; };
+  const md = (d) => { const x = dOf(d); return `${x.getMonth() + 1}月${x.getDate()}日`; };
+  const multi = (t) => (endOf(t) > t.date ? `${diffD(t.date, endOf(t)) + 1}日間（${md(t.date)}〜${md(endOf(t))}）` : '');
+  const dayRow = (d, ts, { pastRow = false } = {}) => {
+    const x = dOf(d), r = pastRow ? '' : rel(d), wd = x.getDay();
+    return h('div', { class: `ag-day${d === today && !pastRow ? ' is-today' : ''}`, id: pastRow ? null : `ag-${d}` },
+      h('div', { class: `ag-date${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}` },
+        r ? h('span', { class: 'ag-rel' }, r) : null,
+        h('b', null, x.getDate()), h('span', { class: 'ag-wd' }, `${WD[wd]}曜`)),
+      h('div', { class: 'ag-items' }, ts.length ? ts.map((t) => h('div', { class: 'ag-item' },
+        multi(t) ? h('span', { class: 'ag-span' }, t.date < d ? `開催中・${diffD(t.date, d) + 1}日目／${multi(t)}` : multi(t)) : null,
+        item(t))) : h('p', { class: 'ag-none' }, 'この日の大会はありません')));
+  };
+  const out = [];
+  // 2週間の帯：大会のある日に印。押すとその日へ
+  const strip = [];
+  for (let i = 0; i < 14; i++) {
+    const d = addD(today, i), x = dOf(d), n = (byDay.get(d) || []).length, wd = x.getDay();
+    strip.push(h('button', { type: 'button', class: `ag-chip${i === 0 ? ' today' : ''}${n ? ' has' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}`, disabled: !n && i !== 0,
+      onclick: () => { const el = document.getElementById(`ag-${d}`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+      h('span', { class: 'ag-chip-wd' }, i === 0 ? '今日' : WD[wd]), h('b', null, x.getDate()), h('i', { class: 'ag-dot', 'aria-label': n ? `大会${n}件` : '' }, n ? (n > 1 ? `●${n}` : '●') : '')));
+  }
+  out.push(h('div', { class: 'ag-strip', role: 'group', 'aria-label': 'これからの2週間' }, strip));
+  let month = '';
+  let prev = null;
+  for (const d of days) {
+    const m = d.slice(0, 7);
+    if (m !== month) { month = m; prev = null; out.push(h('h3', { class: 'ag-month' }, `${Number(m.slice(0, 4))}年${Number(m.slice(5))}月`)); }
+    // 同じ月の中で、大会のない日が続くところは1行にまとめる
+    if (prev) {
+      const gap = diffD(prev, d) - 1;
+      if (gap >= 1) out.push(h('div', { class: 'ag-gap' }, gap === 1 ? `${md(addD(prev, 1))}　予定なし` : `${md(addD(prev, 1))}〜${dOf(addD(d, -1)).getDate()}日　予定なし`));
+    }
+    out.push(dayRow(d, byDay.get(d)));
+    prev = d;
+  }
+  if (undated.length) out.push(h('h3', { class: 'ag-month' }, '日付未定'), h('div', { class: 'ag-day' }, h('div', { class: 'ag-date' }, h('b', null, '—')), h('div', { class: 'ag-items' }, undated.map((t) => h('div', { class: 'ag-item' }, item(t))))));
+  if (past.length) {
+    const pm = new Map();
+    for (const t of past) { const k = t.date.slice(0, 7); if (!pm.has(k)) pm.set(k, new Map()); const dm = pm.get(k); if (!dm.has(t.date)) dm.set(t.date, []); dm.get(t.date).push(t); }
+    out.push(h('details', { class: 'ag-past' }, h('summary', null, `${pastLabel}（${past.length}）`),
+      [...pm.entries()].flatMap(([k, dm]) => [h('h3', { class: 'ag-month' }, `${Number(k.slice(0, 4))}年${Number(k.slice(5))}月`), ...[...dm.entries()].map(([d, ts]) => dayRow(d, ts, { pastRow: true }))])));
+  }
+  if (!list.length) out.push(h('p', { class: 'empty' }, emptyText));
+  return h('div', { class: 'agenda' }, out);
+}
+
 // 期間の表示（11月21日（土）〜 22日（日））
 export function periodLabel(t) {
   if (!t.date) return '日付未定';
@@ -530,7 +599,7 @@ export function tourCard(t, { onOpen, extra, dup } = {}) {
       // 押した大会がどれか、すぐに分かるように：押したカードに「開いています…」、ほかのカードは薄くして押せなくする
       const btn = e.currentTarget;
       if (btn.classList.contains('is-opening')) return;
-      const list = btn.closest('.tour-list');
+      const list = btn.closest('.agenda, .tour-list');
       if (list) list.querySelectorAll('.tour-card').forEach((c) => { if (c !== btn) c.classList.add('is-dim'); });
       btn.classList.add('is-opening'); btn.setAttribute('aria-busy', 'true');
       const go = btn.querySelector('.tc-go'); if (go) go.textContent = '開いています…';
