@@ -412,37 +412,51 @@ export function openPreview({ doc, title, pageCss = '', kind = 'normal', multiCa
   const paper = h('div', { class: 'pv-paper' }, doc);
   const layer = h('div', { class: 'pv-layer' });
   const wrap = h('div', { class: 'pv-wrap' }, paper, layer);
+  // スマホ：用紙を画面の幅に縮めて全体を見せる（横にスクロールしない）。改ページの細かい調整はPCで
+  const mobile = window.matchMedia('(max-width: 760px)').matches;
+  const sizer = h('div', { class: 'pv-sizer' }, wrap);
+  const scroller = h('div', { class: 'pv-scroll' }, sizer);
+  const fit = () => {
+    if (!mobile) return;
+    wrap.style.transform = 'none';
+    const w = wrap.offsetWidth, s2 = Math.min(1, (scroller.clientWidth - 16) / w);
+    wrap.style.transform = `scale(${s2})`;
+    sizer.style.width = `${w * s2}px`; sizer.style.height = `${wrap.offsetHeight * s2}px`;
+  };
   const info = h('span', { class: 'pv-info' });
   const opt = { catBreak: true, secBreak: false, keepAll: false };
   const toggle = (label, key, apply, show = true) => (show ? h('label', { class: 'check pv-opt' },
     h('input', { type: 'checkbox', checked: opt[key], onchange: (e) => { opt[key] = e.target.checked; apply(opt[key]); redraw(); } }), label) : null);
-  const ov = h('div', { class: 'pv', role: 'dialog', 'aria-label': '印刷プレビュー' },
-    h('div', { class: 'pv-bar' },
-      h('div', { class: 'pv-title' }, h('strong', null, '印刷プレビュー'), info),
-      h('div', { class: 'pv-opts' },
+  const opts = h('div', { class: 'pv-opts' },
         toggle('カテゴリごとに新しいページから', 'catBreak', (on) => doc.classList.toggle('no-catbreak', !on), kind === 'normal' && multiCat),
         toggle(kind === 'outline' ? '見出しごとに新しいページから' : '組分け・日程・星取表・トーナメント表を新しいページから', 'secBreak', (on) => doc.classList.toggle('sec-break', on)),
-        toggle('表を途中で分けない', 'keepAll', (on) => doc.querySelectorAll('.pb-split').forEach((el) => el.classList.toggle('pb-keep', on)))),
+        toggle('表を途中で分けない', 'keepAll', (on) => doc.querySelectorAll('.pb-split').forEach((el) => el.classList.toggle('pb-keep', on))));
+  const ov = h('div', { class: `pv${mobile ? ' pv-mobile' : ''}`, role: 'dialog', 'aria-label': '印刷プレビュー' },
+    h('div', { class: 'pv-bar' },
+      h('div', { class: 'pv-title' }, h('strong', null, '印刷プレビュー'), info),
+      mobile ? h('details', { class: 'pv-more' }, h('summary', null, 'ページの分け方'), opts) : opts,
       h('div', { class: 'pv-actions' },
-        h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { doc.querySelectorAll('.pb-break').forEach((el) => el.classList.remove('pb-break')); redraw(); } }, '手動の改ページを解除'),
-        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { ov.remove(); document.body.style.overflow = ''; } }, '閉じる'),
+        mobile ? null : h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { doc.querySelectorAll('.pb-break').forEach((el) => el.classList.remove('pb-break')); redraw(); } }, '手動の改ページを解除'),
+        h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { ov.remove(); document.body.style.overflow = ''; window.removeEventListener('resize', fit); } }, '閉じる'),
         h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => runPrint(doc.cloneNode(true), title, pageCss) }, 'この内容でPDFを作成'))),
-    h('p', { class: 'pv-help' }, '赤い線がページの区切りです。左の「ここで改ページ」で、その見出しや表から次のページに送れます（もう一度押すと解除）。表の「分けない」を押すと、その表がページをまたがないようにします。実際の出力とは1〜2行ずれることがあります。'),
-    h('div', { class: 'pv-scroll' }, wrap));
+    h('p', { class: 'pv-help' }, mobile ? '赤い線がページの区切りです。改ページの位置を細かく変えるときは、PCで開いてください。'
+      : '赤い線がページの区切りです。左の「ここで改ページ」で、その見出しや表から次のページに送れます（もう一度押すと解除）。表の「分けない」を押すと、その表がページをまたがないようにします。実際の出力とは1〜2行ずれることがあります。'),
+    scroller);
 
   const redraw = () => {
+    if (mobile) wrap.style.transform = 'none'; // 測るときは等倍で
     const res = simulate(doc);
     const wTop = wrap.getBoundingClientRect().top;
     const yOf = (el) => el.getBoundingClientRect().top - wTop;
     const items = [];
     // 1ページ目の表示
-    items.push(h('div', { class: 'pv-page', style: { top: `${yOf(doc) - 22}px` } }, '1ページ目'));
+    items.push(h('div', { class: 'pv-page', style: { top: `${yOf(doc) - (mobile ? 46 : 22)}px` } }, '1ページ目'));
     for (const br of res.breaks) {
       items.push(h('div', { class: `pv-break${br.reason === 'manual' ? ' manual' : ''}`, style: { top: `${yOf(br.el) - 4}px` } },
         h('span', null, `${br.page}ページ目${br.reason === 'manual' ? '（手動）' : br.reason === 'auto' ? '（新しいページ）' : ''}`)));
     }
     // 調整ボタン（用紙の左の余白に置くので、印刷物には影響しない）
-    const ctls = [...doc.querySelectorAll('.pb-ctl')];
+    const ctls = mobile ? [] : [...doc.querySelectorAll('.pb-ctl')];
     ctls.forEach((b, i) => {
       if (i === 0 && b.getBoundingClientRect().top - doc.getBoundingClientRect().top < 5) return;
       const on = b.classList.contains('pb-break');
@@ -457,7 +471,9 @@ export function openPreview({ doc, title, pageCss = '', kind = 'normal', multiCa
     });
     mount(layer, items);
     info.textContent = `全${res.pages}ページ`;
+    fit();
   };
+  if (mobile) window.addEventListener('resize', fit);
 
   document.body.append(ov);
   document.body.style.overflow = 'hidden';

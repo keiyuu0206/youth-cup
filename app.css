@@ -905,7 +905,7 @@ pre.issued { white-space: pre-wrap; background: var(--surface-2); padding: 12px;
 .pv-btn.on { background: #1d5fbf; border-color: #1d5fbf; color: #fff; }
 .pv-btn.sub.on { background: #0c0a09; border-color: #0c0a09; }
 .pv-warn { font-size: 10px; color: #ffd60a; font-weight: 700; text-align: right; }
-@media (max-width: 760px) { .pv-scroll { padding-left: 4px; } .pv-wrap { transform-origin: top left; } }
+@media (max-width: 760px) { .pv-wrap { transform-origin: top left; } }
 
 /* 決勝トーナメントの段ごとの形式（トーナメント／リーグ戦） */
 .pp-fmt { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; overflow: hidden; margin-left: auto; }
@@ -2640,3 +2640,20 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .agenda .tc-meta { font-size: 0.78rem; }
 .agenda .tc-go { font-size: 1.3rem; }
 .agenda .ag-items:has(.tour-card) { grid-template-columns: 1fr; gap: 8px; }
+/* 印刷プレビュー（スマホ）：用紙を画面の幅に縮め、ボタンは下に固定 */
+.pv-sizer { margin: 0 auto; }
+.pv-mobile .pv-scroll { padding: 26px 8px 96px; overflow-x: hidden; }
+.pv-mobile .pv-wrap { width: 210mm; margin: 0; transform-origin: 0 0; }
+.pv-mobile .pv-paper { margin-left: 0; }
+.pv-mobile .pv-page, .pv-mobile .pv-break { left: 0; }
+.pv-mobile .pv-page { font-size: 22px; }
+.pv-mobile .pv-break span { font-size: 22px; top: -40px; padding: 3px 12px; }
+.pv-mobile .pv-break { border-top-width: 6px; }
+.pv-mobile .pv-bar { padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px; gap: 6px; }
+.pv-mobile .pv-title { width: 100%; justify-content: space-between; }
+.pv-more { width: 100%; font-size: 0.85rem; }
+.pv-more > summary { cursor: pointer; font-weight: 700; color: var(--ink-2); padding: 2px 0; }
+.pv-more .pv-opts { flex-direction: column; gap: 2px; padding-top: 4px; }
+.pv-mobile .pv-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px); background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.pv-mobile .pv-actions .btn { min-height: 46px; font-size: 0.95rem; }
+.pv-mobile .pv-help { padding: 6px 12px; }
