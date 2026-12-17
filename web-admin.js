@@ -7,8 +7,9 @@ import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } 
 import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, agendaList, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts, periodLabel } from './web-ui.js';
 import { openReportLink } from './web-report.js';
 import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
+import { eventsPanel, openEventEditor } from './web-events.js';
 import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
-import { teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
+import { evTime, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
 
 const STATUS = {
   draft: { label: '準備中', note: '閲覧ページは非公開です。自由に編集できます。' },
@@ -2842,8 +2843,12 @@ async function tournamentView(root, id, navigate) {
           names,
         }))));
     }
+    // エキシビジョン・余興と、空いたコートのトレーニングマッチ（日程があるとき）
+    if (cat.matches.length || (cat.events || []).length) box.append(eventsPanel(t, cat, reload, { canEdit: !ro() }));
     return box;
   }
+
+  const evSideName = (cat, v) => evSide(cat, v).text;
 
   // 日程で試合を選んでいるとき：左右の入れ替え・選択の解除
   function selectedBar(cat) {
@@ -3010,10 +3015,17 @@ async function tournamentView(root, id, navigate) {
     if (opts.editable && st.moveSel) slots.push((slots[slots.length - 1] ?? -1) + 1);
     const warnIds = new Set((cat.warnings || []).flatMap((w) => w.ids || []));
     const rows = [];
+    // 試合以外の枠（エキシビジョン・余興、空いたコートのTM）：始まる時刻の位置に1行で
+    const shownEv = new Set();
+    const evRow = (ev) => h('tr', { class: `ev-row ${ev.kind === 'tm' ? 'ev-tm' : 'ev-ex'}` }, h('td', { class: 't' }, toHHMM(ev.start)),
+      h('td', { colspan: cfg.courts }, h('span', { class: `flag ${ev.kind === 'tm' ? 'flag-tm' : 'flag-ex'}` }, ev.kind === 'tm' ? 'TM' : 'エキシビジョン'), ' ',
+        h('b', null, ev.kind === 'tm' ? `${evSideName(cat, ev.home)} vs ${evSideName(cat, ev.away)}` : ev.title), `　${evTime(ev)}　${evCourts(cfg, ev)}`,
+        ro() ? null : h('button', { class: 'btn btn-sm btn-ghost no-print', type: 'button', style: { marginLeft: '8px' }, onclick: () => openEventEditor(data.tournament, cat, ev, ev.kind, reload) }, '直す')));
     let prevSession = null;
     for (const s of slots) {
       const inSlot = matches.filter((m) => m.slot === s);
       const d = dayOf(cfg, s);
+      if (d !== prevDay && prevDay >= 0 && !opts.breaks) for (const ev of (cat.events || []).filter((x) => x.day === prevDay && !shownEv.has(x.id))) { shownEv.add(ev.id); rows.push(evRow(ev)); }
       if (multi && d !== prevDay) {
         rows.push(h('tr', { class: 'day-row' }, h('td', { colspan: cfg.courts + 1 }, dayLabel({ ...cat, config: cfg }, d, data.tournament))));
         prevSession = null;
@@ -3023,14 +3035,23 @@ async function tournamentView(root, id, navigate) {
       if (prevSession === 'am' && session === 'pm') rows.push(h('tr', { class: 'lunch' }, h('td', { colspan: cfg.courts + 1 }, '昼休憩')));
       prevSession = session;
       const rowTime = inSlot.length ? Math.min(...inSlot.map((m) => m.start_min)) : null;
+      if (rowTime != null && !opts.breaks) {
+        for (const ev of (cat.events || []).filter((x) => x.day === d && x.start <= rowTime && !shownEv.has(x.id))) {
+          shownEv.add(ev.id);
+          rows.push(evRow(ev));
+        }
+      }
       rows.push(h('tr', null,
         h('td', { class: 't' }, rowTime != null ? toHHMM(rowTime) : '追加'),
         Array.from({ length: cfg.courts }, (_, c) => {
           const m = inSlot.find((x) => x.court === c);
           if (!m) {
+            const ev = rowTime != null ? (cat.events || []).find((x) => x.day === d && x.courts.includes(c) && x.start <= rowTime && x.start + x.len > rowTime) : null;
+            if (ev && !st.moveSel) return h('td', null, h('div', { class: `cell ev-cell ${ev.kind === 'tm' ? 'ev-tm' : 'ev-ex'}` }, h('span', { class: 'cl' }, ev.kind === 'tm' ? 'TM' : 'エキシビジョン'), ev.kind === 'tm' ? 'トレーニングマッチ' : ev.title));
             return h('td', null, opts.editable && st.moveSel
               ? h('button', { class: 'cell empty-cell', type: 'button', onclick: () => opts.onPick(null, s, c) }, 'ここへ移動')
-              : h('div', { class: 'cell empty-cell', style: { cursor: 'default' } }, '－'));
+              : !ro() && rowTime != null && !opts.breaks ? h('button', { class: 'cell empty-cell add-tm no-print', type: 'button', title: 'この時間・コートにトレーニングマッチを入れる', onclick: () => openEventEditor(data.tournament, cat, null, 'tm', reload, { day: d, start: rowTime, court: c }) }, h('span', { class: 'add-tm-l' }, '＋ TM'))
+                : h('div', { class: 'cell empty-cell', style: { cursor: 'default' } }, '－'));
           }
           const home = sideInfo(m, 'home', fakeCat, cache).text;
           const away = sideInfo(m, 'away', fakeCat, cache).text;
@@ -3049,6 +3070,7 @@ async function tournamentView(root, id, navigate) {
           `${home} - ${away}${sc}`));
         })));
     }
+    if (!opts.breaks) for (const ev of (cat.events || []).filter((x) => !shownEv.has(x.id))) rows.push(evRow(ev));
     return h('table', { class: 'sched' },
       h('thead', null, h('tr', null, h('th', null, '時刻'), Array.from({ length: cfg.courts }, (_, c) => h('th', null, courtName(cfg, c))))),
       h('tbody', null, rows));

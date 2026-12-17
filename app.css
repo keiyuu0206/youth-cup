@@ -2689,3 +2689,37 @@ body:has(.pv) .help-fab { display: none; }
 .help-where { margin: 0 0 6px; font-size: 0.85rem; color: var(--ink-2); }
 .help-note { margin: 0 0 8px; font-size: 0.82rem; color: var(--ink-2); padding-left: 0.8em; border-left: 3px solid var(--line); }
 .help-none p { margin: 0 0 6px; }
+
+/* ===== エキシビジョン・余興と、空いたコートのトレーニングマッチ ===== */
+.flag.flag-ex { background: #ede9fe; color: #5b21b6; }
+.mc-ev.ev-ex { border-left: 4px solid #7c3aed; }
+.mc-ev.ev-tm { border-left: 4px solid #0ea5e9; }
+.mc-ev .ev-title { margin: 6px 0 2px; font-weight: 900; font-size: 1.02rem; }
+.sched tr.ev-row td { background: #f5f3ff; font-size: 0.85rem; padding: 6px 10px; }
+.sched tr.ev-row.ev-tm td { background: #f0f9ff; }
+.sched .ev-cell { cursor: default; font-size: 0.8rem; }
+.sched .ev-cell.ev-ex { background: #f5f3ff; border-color: #c4b5fd; }
+.sched .ev-cell.ev-tm { background: #f0f9ff; border-color: #7dd3fc; }
+.sched .add-tm .add-tm-l { opacity: 0; font-size: 0.75rem; font-weight: 800; color: var(--turf); }
+.sched .add-tm:hover .add-tm-l, .sched .add-tm:focus-visible .add-tm-l { opacity: 1; }
+@media (hover: none) { .sched .add-tm .add-tm-l { opacity: 0.55; } }
+.ev-list { display: grid; gap: 6px; }
+.ev-item { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.ev-when { display: grid; font-size: 0.85rem; }
+.ev-when span { color: var(--ink-2); font-size: 0.8rem; }
+.ev-what { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.ev-what b { overflow-wrap: anywhere; }
+.ev-act { display: flex; gap: 4px; }
+@media (max-width: 600px) { .ev-item { grid-template-columns: 1fr; } .ev-act { justify-content: flex-end; } }
+.ev-courts { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin-top: 4px; }
+.ev-court { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); font: inherit; cursor: pointer; color: var(--ink); }
+.ev-court small { font-size: 0.72rem; color: var(--turf); font-weight: 700; }
+.ev-court.busy small { color: var(--ink-3); }
+.ev-court.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--turf-soft); }
+.ev-court:disabled { opacity: 0.45; cursor: not-allowed; }
+.ev-times { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ev-shift { background: var(--wait-soft); padding: 8px 10px; border-radius: 10px; }
+.pd-ev { margin-top: 3mm; }
+.pd-ev td:nth-child(-n+3), .pd-ev th { white-space: nowrap; width: 1%; }
+.pd-ev td:last-child, .pd-ev th:last-child { width: auto; white-space: normal; }
+.pd-ev-note { color: #555; font-size: 0.9em; }

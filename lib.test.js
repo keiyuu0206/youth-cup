@@ -654,6 +654,8 @@ test('ナレッジ：よくある聞き方で正しい説明が先頭に来る',
   const top = (q, ed = 'sales', role = 'region') => (searchKB(q, { edition: ed, role })[0] || {}).id;
   assert.equal(top('雨で試合を30分遅らせたい', 'sales', 'operator'), 'retime');
   assert.equal(top('チームが来られなくなった', 'sales', 'operator'), 'withdraw');
+  assert.equal(top('リフティング大会の時間を取りたい'), 'exhibition');
+  assert.equal(top('空いてるコートで練習試合を入れたい'), 'training-match');
   assert.equal(top('表彰の前に3位を確かめたい', 'sales', 'operator'), 'awards');
   assert.equal(top('組合せ表をPDFで印刷したい'), 'pdf');
   assert.equal(top('有料プランを解約したい'), 'paid');

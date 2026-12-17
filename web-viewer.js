@@ -190,7 +190,17 @@ export async function viewer(root, slug, opts = {}) {
           if (!q) return true;
           return sideInfo(m, 'home', cat, ctx.cache).text.includes(q) || sideInfo(m, 'away', cat, ctx.cache).text.includes(q);
         };
-        blocks.push(scheduleView(cat, { ...ctx, emptyText: q ? `「${q}」の試合は見つかりません` : st.filter === 'done' ? '終わった試合はまだありません' : '該当する試合はありません' }, filter));
+        // エキシビジョン・トレーニングマッチ：日付と、自チーム（TMで出るときだけ）・検索で絞る。「終了」には出さない
+        const evFilter = (ev) => {
+          if (st.day != null && ev.day !== st.day) return false;
+          if (st.filter === 'done') return false;
+          const sides = ev.kind === 'tm' ? [ev.home, ev.away] : [];
+          if (st.filter === 'mine' && ctx.myTeam && ev.kind === 'tm' && !sides.some((x) => x && x.id === ctx.myTeam)) return false;
+          if (st.filter === 'mine' && ctx.myTeam && ev.kind !== 'tm') return true;
+          if (!q) return true;
+          return ev.title.includes(q) || sides.some((x) => x && (x.name || (ctx.cache.teams[x.id] || {}).name || '').includes(q));
+        };
+        blocks.push(scheduleView(cat, { ...ctx, eventFilter: evFilter, emptyText: q ? `「${q}」の試合は見つかりません` : st.filter === 'done' ? '終わった試合はまだありません' : '該当する試合はありません' }, filter));
       } else if (st.tab === 'standings') {
         blocks.push(standingsView(cat, ctx));
       } else if (st.tab === 'bracket') {

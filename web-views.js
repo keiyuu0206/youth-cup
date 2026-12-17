@@ -287,16 +287,62 @@ export function matchCard(m, cat, ctx) {
     row('home'), row('away'), tmNote);
 }
 
+// ----- エキシビジョン・余興の枠と、空いたコートのトレーニングマッチ（順位には入らない） -----
+export const eventsOf = (cat) => (cat && cat.events) || [];
+export const evAbs = (ev) => ev.day * 1440 + ev.start;
+export const evTime = (ev) => `${toHHMM(ev.start)}〜${toHHMM(ev.start + ev.len)}`;
+export const evCourts = (cfg, ev) => (ev.courts.length >= (cfg.courts || 1) && (cfg.courts || 1) > 1 ? '全コート' : ev.courts.map((c) => courtName(cfg, c)).join('・'));
+export function evSide(cat, v, cache = {}) {
+  if (!v) return { text: '未定', team: null };
+  if (v.id) { const tm = (cache.teams || teamMap(cat))[v.id]; return tm ? { text: tm.name, team: tm, id: v.id } : { text: '（削除されたチーム）', team: null }; }
+  return { text: v.name, team: null };
+}
+export function eventCard(ev, cat, ctx = {}) {
+  const cfg = cat.config;
+  const tm = ev.kind === 'tm';
+  const mine = tm && ctx.myTeam && ((ev.home && ev.home.id === ctx.myTeam) || (ev.away && ev.away.id === ctx.myTeam));
+  const score = tm && ev.hs != null && ev.as != null;
+  const row = (v, sc) => { const x = evSide(cat, v, ctx.cache); return h('div', { class: 'mc-row' }, crest(x.team, 28), h('span', { class: 'mc-name' }, x.text, x.id && x.id === ctx.myTeam ? icon('star') : null), h('span', { class: 'mc-score' }, score ? sc : '')); };
+  return h('article', { class: `mc mc-ev ${tm ? 'ev-tm' : 'ev-ex'}${mine ? ' is-mine' : ''}`, 'aria-label': `${ev.title} ${evTime(ev)}` },
+    h('div', { class: 'mc-meta' },
+      h('span', { class: 'mc-court' }, evCourts(cfg, ev)),
+      h('span', { class: `flag ${tm ? 'flag-tm' : 'flag-ex'}` }, tm ? 'トレーニングマッチ' : 'エキシビジョン'),
+      h('span', null, evTime(ev))),
+    tm ? null : h('p', { class: 'ev-title' }, ev.title),
+    tm ? row(ev.home, ev.hs) : null, tm ? row(ev.away, ev.as) : null,
+    ev.note ? h('p', { class: 'mc-tm-note' }, ev.note) : tm ? h('p', { class: 'mc-tm-note' }, '練習試合です。結果は順位に入りません。') : null);
+}
+
 export function scheduleView(cat, ctx, filter = () => true) {
   const cfg = cat.config;
-  const list = cat.matches.filter(filter).sort((a, b) => absMin(cfg, a) - absMin(cfg, b) || a.court - b.court);
+  const evFilter = ctx.eventFilter || (() => true);
+  const list = [
+    ...cat.matches.filter(filter).map((m) => ({ m, abs: absMin(cfg, m), c: m.court })),
+    ...(ctx.noEvents ? [] : eventsOf(cat).filter(evFilter).map((ev) => ({ ev, abs: evAbs(ev), c: ev.courts[0] ?? 0 }))),
+  ].sort((a, b) => a.abs - b.abs || (a.m ? 0 : 1) - (b.m ? 0 : 1) || a.c - b.c);
   if (!list.length) return h('p', { class: 'empty' }, ctx.emptyText || '表示できる試合がありません');
   const multi = dayTotal(cfg) > 1;
   const out = [];
   let cur = null;
   let prevSession = null;
   let prevDay = -1;
-  for (const m of list) {
+  for (const it of list) {
+    if (it.ev) {
+      const ev = it.ev;
+      if (ev.day !== prevDay) {
+        if (multi) out.push(h('h2', { class: 'day-head' }, dayLabel(cat, ev.day, ctx.tournament)));
+        prevDay = ev.day; prevSession = null; cur = null;
+      }
+      if (!cur || cur.t !== ev.start) {
+        const listEl = h('div', { class: 'slot-list' });
+        const head = h('div', { class: 'slot-head' }, h('span', { class: 't' }, toHHMM(ev.start)));
+        cur = { t: ev.start, list: listEl, head, live: false };
+        out.push(h('section', { class: 'slot', 'data-t': ev.start, 'data-d': ev.day }, head, listEl));
+      }
+      cur.list.append(eventCard(ev, cat, ctx));
+      continue;
+    }
+    const m = it.m;
     const d = dayOf(cfg, m.slot);
     if (d !== prevDay) {
       if (multi) out.push(h('h2', { class: 'day-head' }, dayLabel(cat, d, ctx.tournament)));

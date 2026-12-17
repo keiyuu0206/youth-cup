@@ -4,6 +4,7 @@
 import { api } from './web-api.js';
 import { openReportLink } from './web-report.js';
 import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
+import { eventsPanel } from './web-events.js';
 import { openRetime, openWithdraw, openTmOpponent, teamReportPanel } from './web-ops.js';
 import { openMatchPoster, openResultPoster, openStandingsPoster, openLogoPoster, openBracketPoster } from './web-poster.js';
 import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, agendaList, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
@@ -288,6 +289,7 @@ export async function scoreApp(root, me) {
       h('p', { class: 'muted small', style: { margin: 0 } }, 'まとめてずらす／選んだ試合だけずらす／試合時間を変えて組み直す、ができます。直前の調整を元に戻すのもここからです。'),
       h('button', { class: 'btn btn-danger btn-block sc-ok', type: 'button', onclick: () => withAdminData(t, cat, (at, ac) => openWithdraw(at, ac, afterOps)) }, '棄権・キャンセルを登録'),
       h('p', { class: 'muted small', style: { margin: 0 } }, '当日のキャンセルやリタイアの連絡を受けたら、ここから登録します。そのチームの残りの試合が、相手の不戦勝になります。'),
+      eventsPanel(t, cat, afterOps),
       wd.length ? h('section', { class: 'panel' },
         h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, '棄権したチーム'),
         wd.map((id) => {

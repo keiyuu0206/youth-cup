@@ -410,3 +410,12 @@
 - AI：Cloudflare Workers AI（wrangler の `"ai": { "binding": "AI" }`）。モデルは @cf/google/gemma-4-26b-a4b-it → だめなら @cf/qwen/qwen3-30b-a3b-fp8。選んだカード（最大4枚）だけを渡し、ナレッジにないことは「分かりません」と答えさせる。
 - 無料枠を守る：1日の合計 HELP_DAILY（既定200回）・1人 HELP_PER_USER（既定30回）。超えた日・エラーのときは検索の結果だけを返す（reason: limit / error / off）。表 help_usage・help_log（質問の記録。ナレッジの見直しに使う）を追加（追加のみ）。
 - 手元の確認：AIのバインディングは手元では使えない（Cloudflareに接続できない）ため、`wrangler.local.jsonc` / `wrangler.sales.local.jsonc`（"ai" を外した写し。Gitに入れない）で起動し、`--var HELP_FAKE_AI:1` で決まった文を返させて画面を確かめる。
+
+## エキシビジョン・余興／トレーニングマッチ（2026-12-17）
+- 保存先：`tournaments.settings.events[カテゴリID]`（配列・最大60件）。DBのテーブル追加なし。試合（matches）とは別物で、順位・トーナメントには一切入らない。
+- 1件の形：`{id, kind:'ex'|'tm', title, day, start(分), len(分), courts:[0始まり], home/away:{id}|{name}, hs, as, note}`。
+- API：`POST /api/admin/categories/:cid/events`（`{action:'save', ev}` / `{action:'delete', id}`）。審判は不可、大会運営者は可（OPERATOR_ADMIN に events）。
+  - TM はコート1つ・2チーム別・そのコートが空いていること（試合やほかの枠と重なれば 409）。
+- 画面：web-events.js（入力・一覧）。PCは［組み分け・日程］の表に紫/青の行＋空き枠の［＋ TM］、スマホは［運営］タブ、保護者は日程に時刻順で混ざる（web-views.js の scheduleView）、PDFは日ごとの表の下に一覧。
+- エキシビジョンの「重なる試合をずらす」：保存後に retime の `picked` を呼ぶ（そのコート・その日のまだの試合を、重なり分まとめて後ろへ）。［↶ 1つ前に戻す］で戻せる。
+- 注意：バックアップの復元・大会のコピーには events が付いていかない（カテゴリ・チームIDが変わるため）。

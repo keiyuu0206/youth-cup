@@ -4,7 +4,7 @@ import { openResultPoster, openMatchPoster } from './web-poster.js';
 import { h, mount, modal, toast, formatDate, toHHMM } from './web-ui.js';
 import { qrDataUrl } from './web-qr.js';
 import { buildXlsx, downloadBlob } from './web-xlsx.js';
-import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, dayDate, absMin, winnerSide, bracketView, bracketNames, TIEBREAK_LABEL, matchLength, isRankLeague, refBadge, refereeMode } from './web-views.js';
+import { eventsOf, evTime, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, dayDate, absMin, winnerSide, bracketView, bracketNames, TIEBREAK_LABEL, matchLength, isRankLeague, refBadge, refereeMode } from './web-views.js';
 
 const FORMAT_LABEL = { league: 'リーグ戦', knockout: 'トーナメント', league_knockout: 'リーグ戦＋トーナメント' };
 
@@ -639,10 +639,21 @@ function scheduleSection(t, cat, opts) {
     })));
 
   const table = cfg.courts <= (opts.gridMax || 4) ? gridTable : listTable;
+  // 試合以外の枠（エキシビジョン・余興、空いたコートのトレーニングマッチ）は、その日の表の下に一覧で
+  const evs = eventsOf(cat).filter((ev) => dayFilter == null || ev.day === dayFilter);
+  const evTable = (list) => (list.length ? h('table', { class: 'pd-t pd-ev' },
+    h('colgroup', null, ['26mm', '30mm', '24mm', null].map((w) => h('col', { style: w ? { width: w } : null }))),
+    h('thead', null, h('tr', null, ['時刻', 'コート', '種類', '内容'].map((x) => h('th', null, x)))),
+    h('tbody', null, list.map((ev) => h('tr', null, h('td', { class: 'pd-time' }, evTime(ev)), h('td', { class: 'c' }, evCourts(cfg, ev)),
+      h('td', { class: 'c' }, ev.kind === 'tm' ? 'トレーニングマッチ' : 'エキシビジョン'),
+      h('td', null, ev.kind === 'tm' ? `${evSide(cat, ev.home, cache).text} vs ${evSide(cat, ev.away, cache).text}${!opts.blank && ev.hs != null && ev.as != null ? `（${ev.hs}-${ev.as}）` : ''}` : ev.title,
+        ev.note ? h('span', { class: 'pd-ev-note' }, `　${ev.note}`) : null))))) : null);
+  const dayKeys = [...new Set([...Object.keys(byDay).map(Number), ...evs.map((ev) => ev.day)])].sort((a, b) => a - b);
   return h('div', { class: 'pd-sec' }, h('h2', null, '組合せ・日程'),
-    Object.keys(byDay).sort((a, b) => a - b).map((d) => h('div', { class: 'pd-day' },
+    dayKeys.map((d) => h('div', { class: 'pd-day' },
       days > 1 ? h('h3', null, dayLabel(cat, Number(d), t)) : null,
-      table(byDay[d]))));
+      byDay[d] ? table(byDay[d]) : null,
+      evTable(evs.filter((ev) => ev.day === d).sort((a, b) => a.start - b.start)))));
 }
 
 // 星取表（名前だけ。横の見出しは入る範囲の表記を選ぶ）

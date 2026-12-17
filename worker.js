@@ -24,6 +24,7 @@ import WEB_FEE from './web-fee.js';
 import WEB_OPS from './web-ops.js';
 import WEB_CLOSING from './web-closing.js';
 import WEB_HELP from './web-help.js';
+import WEB_EVENTS from './web-events.js';
 import DEMO_BUNDLE from './demo/demo-bundle.json'; // デモ大会（12チーム・3リーグ・上位/下位トーナメント）のバックアップ
 import SCHEMA_SQL from './schema.sql';
 import { KB, searchKB, cardText } from './help-kb.js'; // 使い方のナレッジ（？ 使い方を聞く）
@@ -394,7 +395,7 @@ const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/],
   ['GET', /^\/api\/admin\/msg-templates$/], ['POST', /^\/api\/admin\/msg-templates$/], ['PATCH', /^\/api\/admin\/msg-templates\/[^/]+$/], ['DELETE', /^\/api\/admin\/msg-templates\/[^/]+$/], ['PATCH', /^\/api\/admin\/lost\/[^/]+$/], ['DELETE', /^\/api\/admin\/lost\/[^/]+$/],
   // 当日の運営：大会の画面の表示、時間の調整・元に戻す、時間をずらす、組み合わせ・左右の入れ替え、節の番号、チームの棄権
   ['GET', /^\/api\/admin\/tournaments\/[^/]+$/], ['GET', /^\/api\/admin\/categories\/[^/]+\/retime\/history$/],
-  ['POST', /^\/api\/admin\/categories\/[^/]+\/(retime|retime\/undo|delay|move|renumber|withdraw|tm)$/], ['POST', /^\/api\/admin\/matches\/[^/]+\/(flip|tm-opponent)$/],
+  ['POST', /^\/api\/admin\/categories\/[^/]+\/(retime|retime\/undo|delay|move|renumber|withdraw|tm|events)$/], ['POST', /^\/api\/admin\/matches\/[^/]+\/(flip|tm-opponent)$/],
   // 試合ごとの結果報告のリンク（発行・一覧・取り消し）
   ['POST', /^\/api\/admin\/matches\/[^/]+\/report-link$/],
   // 審判用リンク（LINEで報告）：リンクの表示・発行、参加した人の許可（本部の許可の有無は管理者だけ。ルートの中で止める）
@@ -562,7 +563,7 @@ async function loadFull(db, t) {
     const matches = raw.matches;
     const teams = withPref(raw.teams, show);
     const ev = evaluateCategory(c.config, teams, matches);
-    out.push({ id: c.id, name: c.name, sort: c.sort, config: c.config, teams, matches, standings: ev.standings, finalRanking: ev.finalRanking });
+    out.push({ id: c.id, name: c.name, sort: c.sort, config: c.config, teams, matches, standings: ev.standings, finalRanking: ev.finalRanking, events: eventsOf(readSettings(t), c.id) });
   }
   return out;
 }
@@ -834,6 +835,7 @@ const STATIC = {
   '/web-ops.js': [WEB_OPS, JS],
   '/web-closing.js': [WEB_CLOSING, JS],
   '/web-help.js': [WEB_HELP, JS],
+  '/web-events.js': [WEB_EVENTS, JS],
 };
 // 外部のスクリプトや埋め込みを許さない（画面はすべて自前のファイルで動く）
 const CSP = [
@@ -2560,6 +2562,65 @@ route('POST', '/api/admin/categories/:cid/tm', async ({ req, db, params, user })
   await db.prepare('UPDATE tournaments SET settings = ? WHERE id = ?').bind(JSON.stringify({ ...settings, tm: { ...(settings.tm || {}), [c.id]: b.on ? [...list, b.teamId] : list } }), t.id).run();
   await bump(db, t.id);
   return json({ ok: true });
+}, 'admin');
+
+// ----- エキシビジョン・余興の枠と、空いたコートのトレーニングマッチ（順位・日程には入らない） -----
+// settings.events[カテゴリID] = [{ id, kind:'ex'|'tm', title, day, start, len, courts:[0始まり], home, away, note, hs, as }]
+// home/away は { id: チームID } か { name: 名前 }。試合の表（matches）には入れないので、順位・トーナメント・時間の調整には影響しない
+const eventsOf = (settings, cid) => ((settings.events || {})[cid] || []);
+route('POST', '/api/admin/categories/:cid/events', async ({ req, db, params, user }) => {
+  const c = await getCategory(db, params.cid, user);
+  const t = await getTournament(db, c.tournament_id, user);
+  if (user.role === 'scorer') fail(403, 'エキシビジョン・トレーニングマッチの登録は、大会の管理者・大会運営者が行います');
+  const b = await body(req);
+  const cfg = normalizeConfig(typeof c.config === 'string' ? JSON.parse(c.config) : c.config);
+  const settings = readSettings(t);
+  let list = [...eventsOf(settings, c.id)];
+  if (b.action === 'delete') {
+    if (!list.some((x) => x.id === b.id)) fail(404, '見つかりません');
+    list = list.filter((x) => x.id !== b.id);
+  } else {
+    const e = b.ev || {};
+    const kind = e.kind === 'tm' ? 'tm' : 'ex';
+    const day = Math.max(0, Math.min(Number(e.day) || 0, Math.max(cfg.dayCount || 1, (cfg.dayBreakSlots || []).length + 1) - 1));
+    const start = Math.round(Number(e.start));
+    const len = Math.round(Number(e.len));
+    if (!(start >= 0 && start < 24 * 60)) fail(400, '開始の時刻を入れてください');
+    if (!(len >= 5 && len <= 600)) fail(400, '長さは5〜600分で入れてください');
+    const courts = [...new Set((Array.isArray(e.courts) ? e.courts : []).map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x < cfg.courts))].sort((a, b2) => a - b2);
+    if (!courts.length) fail(400, 'コートを選んでください');
+    if (kind === 'tm' && courts.length !== 1) fail(400, 'トレーニングマッチのコートは1つ選んでください');
+    const { teams, matches } = await loadCategoryData(db, c.id);
+    const ids = new Set(teams.map((x) => x.id));
+    const side = (v) => {
+      if (v && v.id && ids.has(v.id)) return { id: v.id };
+      const name = String((v && v.name) || '').trim().slice(0, 40);
+      return name ? { name } : null;
+    };
+    const ev = {
+      id: e.id && list.some((x) => x.id === e.id) ? e.id : uid(), kind, day, start, len, courts,
+      title: clip(e.title, 40) || (kind === 'tm' ? 'トレーニングマッチ' : 'エキシビジョン'),
+      note: clip(e.note, 200) || '',
+    };
+    if (kind === 'tm') {
+      ev.home = side(e.home); ev.away = side(e.away);
+      if (!ev.home || !ev.away) fail(400, '2つのチームを選んでください');
+      if (ev.home.id && ev.home.id === ev.away.id) fail(400, '同じチームどうしは登録できません');
+      const sc = (v) => (v === '' || v == null ? null : Math.max(0, Math.min(99, Math.round(Number(v)) || 0)));
+      ev.hs = sc(e.hs); ev.as = sc(e.as);
+      // 空いているコートか（その時間に、そのコートで試合・ほかの枠が入っていない）
+      const end = start + len;
+      const busy = matches.find((m) => m.court === courts[0] && dayOf(cfg, m.slot) === day && m.start_min < end && m.start_min + matchLengthFor(cfg, m) > start);
+      if (busy) fail(409, `その時間の${courtName(cfg, courts[0])}には試合（${hhmm(busy.start_min)}〜）が入っています。空いているコートか時刻を選んでください`);
+      const clash = list.find((x) => x.id !== ev.id && x.day === day && x.courts.includes(courts[0]) && x.start < end && x.start + x.len > start);
+      if (clash) fail(409, `その時間の${courtName(cfg, courts[0])}には「${clash.title}」が入っています`);
+    }
+    if (list.filter((x) => x.id !== ev.id).length >= 60) fail(400, '登録できるのは60件までです');
+    list = [...list.filter((x) => x.id !== ev.id), ev].sort((a, b2) => a.day - b2.day || a.start - b2.start);
+  }
+  await db.prepare('UPDATE tournaments SET settings = ? WHERE id = ?').bind(JSON.stringify({ ...settings, events: { ...(settings.events || {}), [c.id]: list } }), t.id).run();
+  await bump(db, t.id);
+  return json({ ok: true, events: list });
 }, 'admin');
 
 // TMの試合の相手を登録する（name が空なら「相手は当日調整」に戻す）。結果・順位は変えない
