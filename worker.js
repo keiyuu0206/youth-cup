@@ -3122,7 +3122,13 @@ route('DELETE', '/api/admin/notices/:nid', async ({ db, params, user }) => {
 // ----- 使い方を聞く（ナレッジの検索＋Cloudflare Workers AI の無料枠） -----
 // 検索で合うカードを選び、AIにはそのカードだけを渡して答えさせる（ナレッジにないことは「分かりません」）。
 // AIは1日の回数に上限（HELP_DAILY、人ごとは HELP_PER_USER）。上限・エラーのときは検索の結果だけを返す
-const HELP_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8'];
+const HELP_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.1-8b-instruct-fp8'];
+// AIに1回聞く（失敗したら例外。考える過程の文字は取り除く）
+async function helpRun(AI, model, sys, q) {
+  const out = await AI.run(model, { messages: [{ role: 'system', content: sys }, { role: 'user', content: model.includes('qwen3') ? `${q} /no_think` : q }], max_tokens: 800, temperature: 0.2 });
+  return aiText(out).replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
+}
+const errText = (e) => String((e && (e.message || e)) || 'unknown').slice(0, 200);
 const ROLE_JA = { super: '全体管理者', region: '大会の管理者', operator: '大会運営者', scorer: 'スコア管理者', viewer: '閲覧専用' };
 function aiText(out) {
   if (!out) return '';
@@ -3140,6 +3146,7 @@ route('POST', '/api/help/ask', async ({ req, env, db, user }) => {
   const day = new Date().toISOString().slice(0, 10);
   const daily = Number(env.HELP_DAILY || 200), per = Number(env.HELP_PER_USER || 30);
   let answer = '', ai = false, reason = '';
+  const errs = [];
   // 手元の確認用：HELP_FAKE_AI=1 のときは、AIの代わりに決まった文を返す（本番では設定しない）
   const AI = env.AI || (env.HELP_FAKE_AI ? { run: async (m, inp) => ({ response: `（確認用の答え）${inp.messages[1].content.replace(' /no_think', '')}は、［${cards[0].t}］の手順で行います。\n1. 下の説明の手順のとおりに進めます。` }) } : null);
   if (!AI) reason = 'off';
@@ -3161,10 +3168,10 @@ route('POST', '/api/help/ask', async ({ req, env, db, user }) => {
       const kb = cards.map(cardText).join('\n\n');
       for (const model of HELP_MODELS) {
         try {
-          const out = await AI.run(model, { messages: [{ role: 'system', content: `${sys}\n\n【ナレッジ】\n${kb}` }, { role: 'user', content: `${q} /no_think` }], max_tokens: 500, temperature: 0.2 });
-          answer = aiText(out).replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
+          answer = await helpRun(AI, model, `${sys}\n\n【ナレッジ】\n${kb}`, q);
           if (answer) { ai = true; break; }
-        } catch (e) { console.error('help ai', model, e && e.message); reason = 'error'; }
+          errs.push(`${model.split('/').pop()}：答えが空`); reason = 'error';
+        } catch (e) { console.error('help ai', model, errText(e)); errs.push(`${model.split('/').pop()}：${errText(e)}`); reason = 'error'; }
       }
       if (ai) {
         await db.prepare('INSERT INTO help_usage (day, uid, n) VALUES (?, ?, 1) ON CONFLICT(day, uid) DO UPDATE SET n = n + 1').bind(day, user.id).run();
@@ -3173,9 +3180,23 @@ route('POST', '/api/help/ask', async ({ req, env, db, user }) => {
     }
   }
   await db.prepare('INSERT INTO help_log (id, at, uid, q, cards, ai) VALUES (?, ?, ?, ?, ?, ?)').bind(uid(), now(), user.id, q, cards.map((c) => c.id).join(','), ai ? 1 : 0).run().catch(() => {});
-  return json({ answer, ai, reason, cards: cards.map((c) => ({ id: c.id, t: c.t, where: c.where || '', steps: c.steps || [], notes: c.notes || [] })) });
+  // うまくいかなかった理由は、全体管理者・大会の管理者にだけ見せる（原因を調べるため）
+  const detail = !ai && errs.length && ['super', 'region'].includes(role) ? errs.join(' ／ ') : undefined;
+  return json({ answer, ai, reason, detail, cards: cards.map((c) => ({ id: c.id, t: c.t, where: c.where || '', steps: c.steps || [], notes: c.notes || [] })) });
 }, 'score');
 // よく聞かれること（質問の入口に出す）
+// AIの動作確認（全体管理者・大会の管理者）：それぞれのAIに短い質問をして、動いたかどうかと理由を返す
+route('GET', '/api/help/diag', async ({ env, user }) => {
+  if (!['super', 'region'].includes(user.role)) fail(403, '権限がありません');
+  if (!env.AI) return json({ binding: false, models: [] });
+  const models = [];
+  for (const model of HELP_MODELS) {
+    const t0 = Date.now();
+    try { const a = await helpRun(env.AI, model, '日本語で短く答えてください。', 'こんにちは'); models.push({ model, ok: !!a, ms: Date.now() - t0, text: a.slice(0, 60) }); }
+    catch (e) { models.push({ model, ok: false, ms: Date.now() - t0, error: errText(e) }); }
+  }
+  return json({ binding: true, models });
+}, 'admin');
 route('GET', '/api/help/suggest', async ({ env, user }) => {
   const edition = isSales(env) ? 'sales' : 'infinity';
   const role = user.role === 'operator' ? 'op' : user.role === 'scorer' ? 'scorer' : user.role === 'super' ? 'super' : 'admin';

@@ -410,6 +410,7 @@
 - AI：Cloudflare Workers AI（wrangler の `"ai": { "binding": "AI" }`）。モデルは @cf/google/gemma-4-26b-a4b-it → だめなら @cf/qwen/qwen3-30b-a3b-fp8。選んだカード（最大4枚）だけを渡し、ナレッジにないことは「分かりません」と答えさせる。
 - 無料枠を守る：1日の合計 HELP_DAILY（既定200回）・1人 HELP_PER_USER（既定30回）。超えた日・エラーのときは検索の結果だけを返す（reason: limit / error / off）。表 help_usage・help_log（質問の記録。ナレッジの見直しに使う）を追加（追加のみ）。
 - 手元の確認：AIのバインディングは手元では使えない（Cloudflareに接続できない）ため、`wrangler.local.jsonc` / `wrangler.sales.local.jsonc`（"ai" を外した写し。Gitに入れない）で起動し、`--var HELP_FAKE_AI:1` で決まった文を返させて画面を確かめる。
+- AIが動かないとき：全体管理者・大会の管理者でログインして `/api/help/diag` を開くと、AIごとに動いたか・失敗の理由が出る。答えが作れなかったときは、全体管理者・大会の管理者には画面にも「管理者向けの詳しい理由」が出る。AIは Gemma 4 → Qwen3 → Llama 3.1 8B の順に試す。
 
 ## エキシビジョン・余興／トレーニングマッチ（2026-12-17）
 - 保存先：`tournaments.settings.events[カテゴリID]`（配列・最大60件）。DBのテーブル追加なし。試合（matches）とは別物で、順位・トーナメントには一切入らない。

@@ -37,10 +37,11 @@ function openHelp() {
     mount(out, h('p', { class: 'help-wait' }, h('span', { class: 'help-dot' }), '調べています…'));
     let r;
     try { r = await api('POST', '/api/help/ask', { q }); } catch (e) { mount(out, h('p', { class: 'notice error' }, e.message)); return; }
-    const note = !r.ai && r.cards.length ? ({ limit: '今日のAIの回数を使い切ったため、説明書から見つかった手順を出しています。', error: 'AIが混み合っているため、説明書から見つかった手順を出しています。' }[r.reason] || '') : '';
+    const note = !r.ai && r.cards.length ? ({ limit: '今日のAIの回数を使い切ったため、説明書から見つかった手順を出しています。', error: 'AIの答えを作れなかったため、説明書から見つかった手順を出しています。', off: 'AIが使えない設定のため、説明書から見つかった手順を出しています。' }[r.reason] || '') : '';
     mount(out,
       r.ai ? h('section', { class: 'help-answer' }, h('div', { class: 'help-ai' }, 'AIの答え', h('small', null, '（説明書をもとに作っています。まれに間違うことがあります）')), ...richText(r.answer)) : null,
       note ? h('p', { class: 'help-limit' }, note) : null,
+      r.detail ? h('p', { class: 'muted small', style: { wordBreak: 'break-all' } }, `管理者向けの詳しい理由：${r.detail}`) : null,
       r.cards.length ? h('div', { class: 'help-cards' },
         h('h3', null, r.ai ? '関係する説明' : '見つかった説明'),
         r.cards.map((c, i) => cardView(c, !r.ai && i === 0)))
