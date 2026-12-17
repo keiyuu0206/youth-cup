@@ -9,7 +9,7 @@ import { openReportLink } from './web-report.js';
 import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
 import { eventsPanel, openEventEditor } from './web-events.js';
 import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
-import { evTime, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
+import { evTime, evCovers, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
 
 const STATUS = {
   draft: { label: '準備中', note: '閲覧ページは非公開です。自由に編集できます。' },
@@ -3046,7 +3046,7 @@ async function tournamentView(root, id, navigate) {
         Array.from({ length: cfg.courts }, (_, c) => {
           const m = inSlot.find((x) => x.court === c);
           if (!m) {
-            const ev = rowTime != null ? (cat.events || []).find((x) => x.day === d && x.courts.includes(c) && x.start <= rowTime && x.start + x.len > rowTime) : null;
+            const ev = rowTime != null ? (cat.events || []).find((x) => x.day === d && evCovers(x, c) && x.start <= rowTime && x.start + x.len > rowTime) : null;
             if (ev && !st.moveSel) return h('td', null, h('div', { class: `cell ev-cell ${ev.kind === 'tm' ? 'ev-tm' : 'ev-ex'}` }, h('span', { class: 'cl' }, ev.kind === 'tm' ? 'TM' : 'エキシビジョン'), ev.kind === 'tm' ? 'トレーニングマッチ' : ev.title));
             return h('td', null, opts.editable && st.moveSel
               ? h('button', { class: 'cell empty-cell', type: 'button', onclick: () => opts.onPick(null, s, c) }, 'ここへ移動')

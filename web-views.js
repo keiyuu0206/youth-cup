@@ -291,7 +291,9 @@ export function matchCard(m, cat, ctx) {
 export const eventsOf = (cat) => (cat && cat.events) || [];
 export const evAbs = (ev) => ev.day * 1440 + ev.start;
 export const evTime = (ev) => `${toHHMM(ev.start)}〜${toHHMM(ev.start + ev.len)}`;
-export const evCourts = (cfg, ev) => (ev.courts.length >= (cfg.courts || 1) && (cfg.courts || 1) > 1 ? '全コート' : ev.courts.map((c) => courtName(cfg, c)).join('・'));
+export const evCovers = (ev, c) => ev.scope === 'all' || ev.courts.includes(c);
+export const evGap = (ev) => (ev.kind !== 'tm' && ev.gap ? `終了後${ev.gap}分あけて再開` : '');
+export const evCourts = (cfg, ev) => (ev.scope === 'all' ? ((cfg.courts || 1) > 1 && ev.courts.length < cfg.courts ? `全体（会場：${ev.courts.map((c) => courtName(cfg, c)).join('・')}）` : '全体') : ev.courts.length >= (cfg.courts || 1) && (cfg.courts || 1) > 1 ? '全コート' : ev.courts.map((c) => courtName(cfg, c)).join('・'));
 export function evSide(cat, v, cache = {}) {
   if (!v) return { text: '未定', team: null };
   if (v.id) { const tm = (cache.teams || teamMap(cat))[v.id]; return tm ? { text: tm.name, team: tm, id: v.id } : { text: '（削除されたチーム）', team: null }; }
@@ -309,6 +311,7 @@ export function eventCard(ev, cat, ctx = {}) {
       h('span', { class: `flag ${tm ? 'flag-tm' : 'flag-ex'}` }, tm ? 'トレーニングマッチ' : 'エキシビジョン'),
       h('span', null, evTime(ev))),
     tm ? null : h('p', { class: 'ev-title' }, ev.title),
+    evGap(ev) ? h('p', { class: 'ev-note muted small' }, evGap(ev)) : null,
     tm ? row(ev.home, ev.hs) : null, tm ? row(ev.away, ev.as) : null,
     ev.note ? h('p', { class: 'mc-tm-note' }, ev.note) : tm ? h('p', { class: 'mc-tm-note' }, '練習試合です。結果は順位に入りません。') : null);
 }

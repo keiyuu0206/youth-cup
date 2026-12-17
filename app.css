@@ -2723,3 +2723,8 @@ body:has(.pv) .help-fab { display: none; }
 .pd-ev td:nth-child(-n+3), .pd-ev th { white-space: nowrap; width: 1%; }
 .pd-ev td:last-child, .pd-ev th:last-child { width: auto; white-space: normal; }
 .pd-ev-note { color: #555; font-size: 0.9em; }
+.ev-scope { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.ev-scope-b { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface, #fff); display: flex; flex-direction: column; gap: 3px; cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; }
+.ev-scope-b b { font-size: 0.98rem; }
+.ev-scope-b small { color: var(--muted); line-height: 1.5; }
+.ev-scope-b.on { border-color: #7c3aed; background: #f5f0ff; box-shadow: 0 0 0 2px #7c3aed33; }

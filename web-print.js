@@ -4,7 +4,7 @@ import { openResultPoster, openMatchPoster } from './web-poster.js';
 import { h, mount, modal, toast, formatDate, toHHMM } from './web-ui.js';
 import { qrDataUrl } from './web-qr.js';
 import { buildXlsx, downloadBlob } from './web-xlsx.js';
-import { eventsOf, evTime, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, dayDate, absMin, winnerSide, bracketView, bracketNames, TIEBREAK_LABEL, matchLength, isRankLeague, refBadge, refereeMode } from './web-views.js';
+import { eventsOf, evTime, evGap, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, dayDate, absMin, winnerSide, bracketView, bracketNames, TIEBREAK_LABEL, matchLength, isRankLeague, refBadge, refereeMode } from './web-views.js';
 
 const FORMAT_LABEL = { league: 'リーグ戦', knockout: 'トーナメント', league_knockout: 'リーグ戦＋トーナメント' };
 
@@ -647,6 +647,7 @@ function scheduleSection(t, cat, opts) {
     h('tbody', null, list.map((ev) => h('tr', null, h('td', { class: 'pd-time' }, evTime(ev)), h('td', { class: 'c' }, evCourts(cfg, ev)),
       h('td', { class: 'c' }, ev.kind === 'tm' ? 'トレーニングマッチ' : 'エキシビジョン'),
       h('td', null, ev.kind === 'tm' ? `${evSide(cat, ev.home, cache).text} vs ${evSide(cat, ev.away, cache).text}${!opts.blank && ev.hs != null && ev.as != null ? `（${ev.hs}-${ev.as}）` : ''}` : ev.title,
+        evGap(ev) ? h('span', { class: 'pd-ev-note' }, `（${evGap(ev)}）`) : null,
         ev.note ? h('span', { class: 'pd-ev-note' }, `　${ev.note}`) : null))))) : null);
   const dayKeys = [...new Set([...Object.keys(byDay).map(Number), ...evs.map((ev) => ev.day)])].sort((a, b) => a - b);
   return h('div', { class: 'pd-sec' }, h('h2', null, '組合せ・日程'),

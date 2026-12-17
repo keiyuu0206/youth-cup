@@ -2602,6 +2602,12 @@ route('POST', '/api/admin/categories/:cid/events', async ({ req, db, params, use
       title: clip(e.title, 40) || (kind === 'tm' ? 'トレーニングマッチ' : 'エキシビジョン'),
       note: clip(e.note, 200) || '',
     };
+    if (kind === 'ex') {
+      // 全体（全コートを止める休憩）／1コートだけ。終わった後の空き時間（分）
+      ev.scope = e.scope === 'court' ? 'court' : 'all';
+      if (ev.scope === 'court') ev.courts = courts.slice(0, 1);
+      ev.gap = Math.max(0, Math.min(120, Math.round(Number(e.gap) || 0)));
+    }
     if (kind === 'tm') {
       ev.home = side(e.home); ev.away = side(e.away);
       if (!ev.home || !ev.away) fail(400, '2つのチームを選んでください');
@@ -2612,7 +2618,7 @@ route('POST', '/api/admin/categories/:cid/events', async ({ req, db, params, use
       const end = start + len;
       const busy = matches.find((m) => m.court === courts[0] && dayOf(cfg, m.slot) === day && m.start_min < end && m.start_min + matchLengthFor(cfg, m) > start);
       if (busy) fail(409, `その時間の${courtName(cfg, courts[0])}には試合（${hhmm(busy.start_min)}〜）が入っています。空いているコートか時刻を選んでください`);
-      const clash = list.find((x) => x.id !== ev.id && x.day === day && x.courts.includes(courts[0]) && x.start < end && x.start + x.len > start);
+      const clash = list.find((x) => x.id !== ev.id && x.day === day && (x.scope === 'all' || x.courts.includes(courts[0])) && x.start < end && x.start + x.len > start);
       if (clash) fail(409, `その時間の${courtName(cfg, courts[0])}には「${clash.title}」が入っています`);
     }
     if (list.filter((x) => x.id !== ev.id).length >= 60) fail(400, '登録できるのは60件までです');
