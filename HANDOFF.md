@@ -170,6 +170,8 @@
 
 ## 10. これまでに決まっていること（方針）
 
+- **★ 改修したら `help-kb.js`（使い方のナレッジ）も同じ反映で直す。** ボタン名・タブ名・手順・できる人が変わったら該当カードを直し、新しい機能はカードを足す。カードの `ui` に書いた名前は `npm test` で画面に実在するか確かめる（消えたら失敗する）。
+
 - 本番データは保持。DBは「追加のみ」、既存の値の書き換えは利用者の操作があったときだけ（変更前は履歴に保存し、戻せるようにする）。
 - 発行済みの保護者URL・QRは変えない。
 - 文言は分かりやすい日本語。専門用語は避ける。
@@ -400,3 +402,11 @@
 - 検索エンジン向け：/robots.txt（販売用は紹介ページ・規約だけ許可、大会のページ・管理画面は除外。INFINITY版はすべて除外）、/sitemap.xml（販売用のみ）。画面にないURLは、表示はそのまま「ページが見つかりません」で、HTTPは404（worker.js isAppPath）。
 - 印刷プレビュー（スマホ）：用紙を画面の幅に縮めて表示（横スクロールなし）、「閉じる」「この内容でPDFを作成」を下に固定、ページの分け方は折りたたみ、手動の改ページの調整はPCのみ（web-print.js openPreview の mobile）。
 - スマホ（iPhone・Android、幅800px未満）で印刷するときは、印刷の間だけ viewport を width=800 にして、A4の幅で割り付けさせる（画面の幅390pxのまま割り付けると表が折り返されページが増える）。afterprint か、印刷後に画面に触れたら元に戻す（web-print.js runPrint）。
+
+## 使い方を聞く（AIの案内・2026-12-17）
+- 右下の［？ 使い方を聞く］（管理画面・本部の画面、ログイン中だけ。web-help.js を web-app.js の /admin で読み込む）。
+- ナレッジ：`help-kb.js`（1枚＝1つのやりたいこと。who・ed（all/sales/infinity）・where・steps・notes・words（言い換え）・ui（画面の名前））。`searchKB` で質問に合うカードを選ぶ（文字の重なり＋言い換え。「チーム」「大会」などは弱く）。
+- API：POST /api/help/ask（auth 'score'。デモ・閲覧専用も可）、GET /api/help/suggest（よく聞かれること）。
+- AI：Cloudflare Workers AI（wrangler の `"ai": { "binding": "AI" }`）。モデルは @cf/google/gemma-4-26b-a4b-it → だめなら @cf/qwen/qwen3-30b-a3b-fp8。選んだカード（最大4枚）だけを渡し、ナレッジにないことは「分かりません」と答えさせる。
+- 無料枠を守る：1日の合計 HELP_DAILY（既定200回）・1人 HELP_PER_USER（既定30回）。超えた日・エラーのときは検索の結果だけを返す（reason: limit / error / off）。表 help_usage・help_log（質問の記録。ナレッジの見直しに使う）を追加（追加のみ）。
+- 手元の確認：AIのバインディングは手元では使えない（Cloudflareに接続できない）ため、`wrangler.local.jsonc` / `wrangler.sales.local.jsonc`（"ai" を外した写し。Gitに入れない）で起動し、`--var HELP_FAKE_AI:1` で決まった文を返させて画面を確かめる。

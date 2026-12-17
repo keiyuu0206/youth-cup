@@ -2657,3 +2657,35 @@ body.v2 .myteam-head strong { padding-right: 0; }
 .pv-mobile .pv-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px); background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
 .pv-mobile .pv-actions .btn { min-height: 46px; font-size: 0.95rem; }
 .pv-mobile .pv-help { padding: 6px 12px; }
+
+/* ===== 使い方を聞く（右下のボタンと質問の画面） ===== */
+.help-fab { position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); z-index: 45; display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px 8px 8px; border-radius: 999px; border: 0; background: var(--ink); color: var(--surface); font: inherit; font-weight: 800; font-size: 0.9rem; cursor: pointer; box-shadow: 0 8px 24px rgba(12, 10, 9, 0.25); }
+.help-q { width: 28px; height: 28px; border-radius: 50%; background: var(--lime, #c8ff3d); color: #0a0c0b; display: grid; place-items: center; font-weight: 900; font-size: 1rem; }
+body:has(.sc-main .sc-tabs) .help-fab { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
+body:has(.pv) .help-fab { display: none; }
+@media (max-width: 600px) { .help-fab { padding: 8px; } .help-l { display: none; } .help-q { width: 34px; height: 34px; font-size: 1.15rem; } }
+@media print { .help-fab { display: none !important; } }
+.help-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.help-input { width: 100%; font-size: 1rem; line-height: 1.5; resize: none; }
+.help-sug { display: grid; gap: 6px; }
+.help-sug .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.help-out { display: grid; gap: 12px; }
+.help-wait { display: flex; align-items: center; gap: 8px; color: var(--ink-2); margin: 0; }
+.help-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--turf); animation: helpPulse 1s ease-in-out infinite; }
+@keyframes helpPulse { 50% { opacity: 0.25; } }
+.help-answer { border-radius: 14px; padding: 12px 14px; background: var(--turf-soft); }
+.help-answer p { margin: 0 0 6px; line-height: 1.7; overflow-wrap: anywhere; }
+.help-ai { font-weight: 900; font-size: 0.85rem; color: var(--turf); margin-bottom: 6px; }
+.help-ai small { font-weight: 600; color: var(--ink-2); margin-left: 4px; }
+.help-btn { display: inline-block; padding: 0 6px; margin: 0 1px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); font-weight: 800; font-size: 0.92em; }
+.help-limit { margin: 0; font-size: 0.82rem; color: var(--wait-ink); background: var(--wait-soft); padding: 8px 10px; border-radius: 10px; }
+.help-cards { display: grid; gap: 8px; }
+.help-cards h3 { margin: 4px 0 0; font-size: 0.9rem; color: var(--ink-2); }
+.help-card { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; background: var(--surface); }
+.help-card > summary { cursor: pointer; font-weight: 800; padding: 10px 0; list-style: none; }
+.help-card > summary::before { content: '▸ '; color: var(--ink-3); }
+.help-card[open] > summary::before { content: '▾ '; }
+.help-card ol { margin: 0 0 8px; padding-left: 1.4em; display: grid; gap: 4px; line-height: 1.6; }
+.help-where { margin: 0 0 6px; font-size: 0.85rem; color: var(--ink-2); }
+.help-note { margin: 0 0 8px; font-size: 0.82rem; color: var(--ink-2); padding-left: 0.8em; border-left: 3px solid var(--line); }
+.help-none p { margin: 0 0 6px; }

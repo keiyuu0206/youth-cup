@@ -15,6 +15,8 @@
       "database_id": "f25d2f6e-e560-465c-92aa-a1946ffd07fd"
     }
   ],
+  // 使い方を聞く（Cloudflare Workers AI。無料枠は1日10,000 Neurons）
+  "ai": { "binding": "AI" },
   "assets": { "directory": "./manuals", "binding": "ASSETS" },
   "routes": [{ "pattern": "cup.infinex.cloud", "custom_domain": true }],
   // 販売用の目印（料金プランなど販売用だけの機能の切り替えに使う）

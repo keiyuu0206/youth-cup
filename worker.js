@@ -23,8 +23,10 @@ import WEB_REPORT from './web-report.js';
 import WEB_FEE from './web-fee.js';
 import WEB_OPS from './web-ops.js';
 import WEB_CLOSING from './web-closing.js';
+import WEB_HELP from './web-help.js';
 import DEMO_BUNDLE from './demo/demo-bundle.json'; // デモ大会（12チーム・3リーグ・上位/下位トーナメント）のバックアップ
 import SCHEMA_SQL from './schema.sql';
+import { KB, searchKB, cardText } from './help-kb.js'; // 使い方のナレッジ（？ 使い方を聞く）
 import { normKey, normPref, splitPref, stripSuffix } from './teamnorm.js';
 import { normalizeConfig, matchLength, matchLengthFor, courtName, dayOf, dayConfig, slotTimes, toHHMM as hhmm } from './time.js';
 import { assignGroups, shuffle } from './grouping.js';
@@ -257,6 +259,13 @@ async function ensureSchema(db) {
   await addCol('teams', 'master_id', 'TEXT');
   await db.prepare('CREATE INDEX IF NOT EXISTS idx_teams_master ON teams(master_id)').run();
   // お知らせ（保護者の画面のいちばん上）・閉会の確認・LINEの定型文（いずれも追加のみ）
+  // 使い方を聞く：AIの回数（1日・人ごと）と、質問の記録（ナレッジの見直しに使う）。追加のみ
+  if (!tables.includes('help_usage')) {
+    await db.batch([
+      db.prepare('CREATE TABLE IF NOT EXISTS help_usage (day TEXT NOT NULL, uid TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, uid))'),
+      db.prepare('CREATE TABLE IF NOT EXISTS help_log (id TEXT PRIMARY KEY, at TEXT NOT NULL, uid TEXT, q TEXT NOT NULL, cards TEXT, ai INTEGER NOT NULL DEFAULT 0)'),
+    ]);
+  }
   if (!tables.includes('notices') || !tables.includes('closing_checks') || !tables.includes('msg_templates')) {
     await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS notices (id TEXT PRIMARY KEY, tournament_id TEXT NOT NULL, text TEXT NOT NULL, image TEXT, sort INTEGER NOT NULL DEFAULT 0,
@@ -824,6 +833,7 @@ const STATIC = {
   '/web-fee.js': [WEB_FEE, JS],
   '/web-ops.js': [WEB_OPS, JS],
   '/web-closing.js': [WEB_CLOSING, JS],
+  '/web-help.js': [WEB_HELP, JS],
 };
 // 外部のスクリプトや埋め込みを許さない（画面はすべて自前のファイルで動く）
 const CSP = [
@@ -1003,13 +1013,13 @@ export default {
           }
           // デモの運営モード：画面は運営者と同じ。変更はすべて止める（ログアウトだけできる）
           // （「確認する」だけの試し計算 dryRun は通す。何も保存されない）
-          if (user.demo && req.method !== 'GET' && url.pathname !== '/api/admin/logout') {
+          if (user.demo && req.method !== 'GET' && url.pathname !== '/api/admin/logout' && url.pathname !== '/api/help/ask') {
             const peek = await req.clone().json().catch(() => null);
             if (!(peek && peek.dryRun === true)) fail(403, DEMO_MSG, { code: 'demo' });
           }
           // 閲覧専用アカウント：全体管理者と同じ範囲を見られるが、変更は自分のパスワードだけ。アカウント情報は見せない
           if (user.role === 'viewer') {
-            if (req.method !== 'GET' && url.pathname !== '/api/admin/password') fail(403, '閲覧専用のアカウントでは変更できません');
+            if (req.method !== 'GET' && url.pathname !== '/api/admin/password' && url.pathname !== '/api/help/ask') fail(403, '閲覧専用のアカウントでは変更できません');
             if (/^\/api\/admin\/(users|scorers)(\/|$)/.test(url.pathname)) fail(403, '閲覧専用のアカウントでは表示できません');
             user = { ...user, role: 'super', viewer: true };
           }
@@ -3041,6 +3051,71 @@ route('DELETE', '/api/admin/notices/:nid', async ({ db, params, user }) => {
   await bump(db, it.tournament_id);
   return json({ ok: true });
 }, 'admin');
+
+// ----- 使い方を聞く（ナレッジの検索＋Cloudflare Workers AI の無料枠） -----
+// 検索で合うカードを選び、AIにはそのカードだけを渡して答えさせる（ナレッジにないことは「分かりません」）。
+// AIは1日の回数に上限（HELP_DAILY、人ごとは HELP_PER_USER）。上限・エラーのときは検索の結果だけを返す
+const HELP_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8'];
+const ROLE_JA = { super: '全体管理者', region: '大会の管理者', operator: '大会運営者', scorer: 'スコア管理者', viewer: '閲覧専用' };
+function aiText(out) {
+  if (!out) return '';
+  if (typeof out === 'string') return out;
+  const t = out.response ?? out.result?.response ?? out.choices?.[0]?.message?.content ?? out.output_text ?? '';
+  return typeof t === 'string' ? t : '';
+}
+route('POST', '/api/help/ask', async ({ req, env, db, user }) => {
+  const b = await body(req);
+  const q = clip(b.q, 200);
+  if (!q) fail(400, '質問を入力してください');
+  const edition = isSales(env) ? 'sales' : 'infinity';
+  const role = user.viewer ? 'viewer' : user.role;
+  const cards = searchKB(q, { edition, role }).slice(0, 4);
+  const day = new Date().toISOString().slice(0, 10);
+  const daily = Number(env.HELP_DAILY || 200), per = Number(env.HELP_PER_USER || 30);
+  let answer = '', ai = false, reason = '';
+  // 手元の確認用：HELP_FAKE_AI=1 のときは、AIの代わりに決まった文を返す（本番では設定しない）
+  const AI = env.AI || (env.HELP_FAKE_AI ? { run: async (m, inp) => ({ response: `（確認用の答え）${inp.messages[1].content.replace(' /no_think', '')}は、［${cards[0].t}］の手順で行います。\n1. 下の説明の手順のとおりに進めます。` }) } : null);
+  if (!AI) reason = 'off';
+  else if (!cards.length) reason = 'nocard';
+  else {
+    const all = await db.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM help_usage WHERE day = ?').bind(day).first();
+    const mine = await db.prepare('SELECT n FROM help_usage WHERE day = ? AND uid = ?').bind(day, user.id).first();
+    if (all.n >= daily || (mine && mine.n >= per)) reason = 'limit';
+    else {
+      const sys = [
+        'あなたは少年サッカー大会の運営アプリ「INFINEX」の使い方の案内係です。',
+        '下の【ナレッジ】に書いてあることだけを使って、質問に日本語で答えてください。',
+        '書いていないことは推測せず「その操作はこの案内では分かりません。」とだけ書いてください。',
+        '答え方：最初に一文で結論。そのあと、どの画面のどのボタンかを、番号付きの短い手順で。専門用語は使わず、やさしい言葉で。全体で250字以内。',
+        'ボタンやタブの名前は［ ］で囲んでください。マークダウンの見出し・太字は使わないでください。',
+        `質問した人の権限：${ROLE_JA[role] || '大会の管理者'}。その人にできない操作なら、誰に頼めばよいかを書いてください。`,
+        `使っているアプリ：${edition === 'sales' ? '販売版（cup.infinex.cloud）' : 'INFINITY版'}`,
+      ].join('\n');
+      const kb = cards.map(cardText).join('\n\n');
+      for (const model of HELP_MODELS) {
+        try {
+          const out = await AI.run(model, { messages: [{ role: 'system', content: `${sys}\n\n【ナレッジ】\n${kb}` }, { role: 'user', content: `${q} /no_think` }], max_tokens: 500, temperature: 0.2 });
+          answer = aiText(out).replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*/g, '').trim();
+          if (answer) { ai = true; break; }
+        } catch (e) { console.error('help ai', model, e && e.message); reason = 'error'; }
+      }
+      if (ai) {
+        await db.prepare('INSERT INTO help_usage (day, uid, n) VALUES (?, ?, 1) ON CONFLICT(day, uid) DO UPDATE SET n = n + 1').bind(day, user.id).run();
+        reason = '';
+      }
+    }
+  }
+  await db.prepare('INSERT INTO help_log (id, at, uid, q, cards, ai) VALUES (?, ?, ?, ?, ?, ?)').bind(uid(), now(), user.id, q, cards.map((c) => c.id).join(','), ai ? 1 : 0).run().catch(() => {});
+  return json({ answer, ai, reason, cards: cards.map((c) => ({ id: c.id, t: c.t, where: c.where || '', steps: c.steps || [], notes: c.notes || [] })) });
+}, 'score');
+// よく聞かれること（質問の入口に出す）
+route('GET', '/api/help/suggest', async ({ env, user }) => {
+  const edition = isSales(env) ? 'sales' : 'infinity';
+  const role = user.role === 'operator' ? 'op' : user.role === 'scorer' ? 'scorer' : user.role === 'super' ? 'super' : 'admin';
+  const pick = { admin: ['create', 'teams', 'schedule', 'publish', 'outline', 'pdf'], super: edition === 'sales' ? ['sales-admin', 'plans', 'roles'] : ['super-accounts', 'accounts', 'create', 'backup'], op: ['result', 'retime', 'withdraw', 'awards', 'line-text', 'sns'], scorer: ['result', 'refresh', 'fix-result'] }[role] || [];
+  const list = pick.map((id) => KB.find((c) => c.id === id)).filter((c) => c && (c.ed === 'all' || c.ed === edition));
+  return json({ suggest: list.map((c) => c.t), ai: !!env.AI });
+}, 'score');
 
 // ----- 閉会の確認（チームごとの「確認済み」とメモ） -----
 route('GET', '/api/admin/tournaments/:id/closing', async ({ db, params, user }) => {

@@ -631,3 +631,36 @@ test('チームマスタ：これまでの名前から都道府県を分ける',
   assert.equal(TN.stripSuffix('FC春江②'), 'FC春江');
   assert.equal(TN.stripSuffix('K-WEST.FC2001A'), 'K-WEST.FC2001');
 });
+
+// ===== 使い方のナレッジ（help-kb.js） =====
+// アプリを直したら help-kb.js も直す。ボタン・タブの名前が画面から消えていたら、ここで気づける
+import { readFileSync, readdirSync } from 'node:fs';
+import { KB as HELP_KB, searchKB } from './help-kb.js';
+test('ナレッジ：書いてあるボタン・タブの名前が画面に実在する', () => {
+  const src = readdirSync('.').filter((f) => /^web-.*\.js$/.test(f)).map((f) => readFileSync(f, 'utf8')).join('\n');
+  const missing = HELP_KB.flatMap((c) => (c.ui || []).filter((u) => !src.includes(u)).map((u) => `${c.id}：${u}`));
+  assert.deepEqual(missing, [], `画面に見つからない名前があります（help-kb.js を直してください）：${missing.join('、')}`);
+});
+test('ナレッジ：カードの形（id が重ならない・手順がある・エディションの値）', () => {
+  const ids = new Set();
+  for (const c of HELP_KB) {
+    assert.ok(!ids.has(c.id), `id が重複：${c.id}`); ids.add(c.id);
+    assert.ok(c.t && Array.isArray(c.steps) && c.steps.length, `手順がない：${c.id}`);
+    assert.ok(['all', 'sales', 'infinity'].includes(c.ed), `ed の値：${c.id}`);
+    assert.ok(Array.isArray(c.words) && c.words.length, `言い換えがない：${c.id}`);
+  }
+});
+test('ナレッジ：よくある聞き方で正しい説明が先頭に来る', () => {
+  const top = (q, ed = 'sales', role = 'region') => (searchKB(q, { edition: ed, role })[0] || {}).id;
+  assert.equal(top('雨で試合を30分遅らせたい', 'sales', 'operator'), 'retime');
+  assert.equal(top('チームが来られなくなった', 'sales', 'operator'), 'withdraw');
+  assert.equal(top('表彰の前に3位を確かめたい', 'sales', 'operator'), 'awards');
+  assert.equal(top('組合せ表をPDFで印刷したい'), 'pdf');
+  assert.equal(top('有料プランを解約したい'), 'paid');
+  assert.equal(top('保護者にURLを送りたい'), 'share');
+  assert.equal(top('確定した結果を間違えた'), 'fix-result');
+  assert.equal(top('駐車場は6台までと保護者に知らせたい', 'sales', 'operator'), 'notices');
+  assert.equal(top('インスタに結果を投稿したい'), 'sns');
+  assert.equal(top('パスワードを忘れた', 'infinity'), 'login-infinity');
+  assert.ok(!searchKB('有料プラン', { edition: 'infinity' }).some((c) => c.ed === 'sales'), 'INFINITY版に販売版の説明が出ない');
+});

@@ -28,7 +28,10 @@ async function route() {
   try {
     if (path.startsWith('/admin')) {
       const { admin } = await import('./web-admin.js');
-      return await admin(root, path, navigate);
+      const res = await admin(root, path, navigate);
+      // 右下の「？ 使い方を聞く」（ログインしているときだけ出る）
+      import('./web-help.js').then((m) => m.mountHelp()).catch(() => {});
+      return res;
     }
     // 一般公開（クラブのサイトに埋め込む）：大会の一覧と、大会ごとの結果
     if (/^\/(t|open)(\/|$)/.test(path)) loadBeacon();
