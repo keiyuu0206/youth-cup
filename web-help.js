@@ -48,6 +48,17 @@ function openHelp() {
         : h('div', { class: 'help-none' }, h('p', null, '説明が見つかりませんでした。言い方を変えて聞いてみてください（例：「日程を作りたい」「結果を直したい」）。'),
           h('p', { class: 'muted small' }, '解決しないときは、マニュアル、またはお問い合わせ先をご覧ください。')));
   };
+  // AIがそれぞれ動くかを試す（全体管理者・大会の管理者）。結果はそのまま画面に出す
+  const diagOut = h('div', { class: 'help-diag-out' });
+  const diag = async () => {
+    mount(diagOut, h('p', { class: 'help-wait' }, h('span', { class: 'help-dot' }), '確かめています…（30秒ほどかかることがあります）'));
+    let r;
+    try { r = await api('GET', '/api/help/diag'); } catch (e) { mount(diagOut, h('p', { class: 'notice error' }, e.message)); return; }
+    mount(diagOut, !r.binding ? h('p', { class: 'notice error' }, 'AIの設定がアプリに届いていません（binding:false）')
+      : h('ul', { class: 'help-diag-list' }, r.models.map((m) => h('li', null, h('b', null, m.ok ? '○ 動いた' : '× 失敗'), `　${m.model.split('/').pop()}（${(m.ms / 1000).toFixed(1)}秒）`,
+        m.ok ? h('small', null, `　答え：${m.text}`) : h('small', { style: { wordBreak: 'break-all' } }, `　理由：${m.error || '答えが空'}`)))),
+    h('p', { class: 'muted small' }, 'この画面をそのまま開発者に伝えてください。'));
+  };
   sheet({ title: '使い方を聞く', content: () => h('div', { class: 'help stack' },
     h('p', { class: 'muted small', style: { margin: 0 } }, 'やりたいことを、ふだんの言葉で入れてください。'),
     h('form', { class: 'help-form', onsubmit: (e) => { e.preventDefault(); ask(); } },
@@ -55,7 +66,9 @@ function openHelp() {
     suggest && suggest.suggest && suggest.suggest.length ? h('div', { class: 'help-sug' },
       h('span', { class: 'muted small' }, 'よく聞かれること'),
       h('div', { class: 'chips' }, suggest.suggest.map((s) => h('button', { class: 'chip-btn', type: 'button', onclick: () => ask(s) }, s)))) : null,
-    out) });
+    out,
+    suggest && suggest.diag ? h('div', { class: 'help-diag' },
+      h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: diag }, 'AIの動作を確認する（管理者向け）'), diagOut) : null) });
   setTimeout(() => input.focus(), 50);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); } });
 }

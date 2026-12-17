@@ -3202,7 +3202,7 @@ route('GET', '/api/help/suggest', async ({ env, user }) => {
   const role = user.role === 'operator' ? 'op' : user.role === 'scorer' ? 'scorer' : user.role === 'super' ? 'super' : 'admin';
   const pick = { admin: ['create', 'teams', 'schedule', 'publish', 'outline', 'pdf'], super: edition === 'sales' ? ['sales-admin', 'plans', 'roles'] : ['super-accounts', 'accounts', 'create', 'backup'], op: ['result', 'retime', 'withdraw', 'awards', 'line-text', 'sns'], scorer: ['result', 'refresh', 'fix-result'] }[role] || [];
   const list = pick.map((id) => KB.find((c) => c.id === id)).filter((c) => c && (c.ed === 'all' || c.ed === edition));
-  return json({ suggest: list.map((c) => c.t), ai: !!env.AI });
+  return json({ suggest: list.map((c) => c.t), ai: !!env.AI, diag: ['super', 'region'].includes(user.role) && !user.viewer });
 }, 'score');
 
 // ----- 閉会の確認（チームごとの「確認済み」とメモ） -----

@@ -2728,3 +2728,6 @@ body:has(.pv) .help-fab { display: none; }
 .ev-scope-b b { font-size: 0.98rem; }
 .ev-scope-b small { color: var(--muted); line-height: 1.5; }
 .ev-scope-b.on { border-color: #7c3aed; background: #f5f0ff; box-shadow: 0 0 0 2px #7c3aed33; }
+.help-diag { border-top: 1px dashed var(--line); padding-top: 10px; }
+.help-diag-list { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 0.9rem; }
+.help-diag-list small { color: var(--muted); }
