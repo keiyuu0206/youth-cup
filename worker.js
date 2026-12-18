@@ -3206,6 +3206,58 @@ route('GET', '/api/help/suggest', async ({ env, user }) => {
 }, 'score');
 
 // ----- 閉会の確認（チームごとの「確認済み」とメモ） -----
+// ---------- 写真販売（MUGEN PHOTO）向けの書き出し ----------
+// 大会・チーム・試合（日時・コート・対戦カード）を、写真販売サイトで読み込める形（JSON）で書き出す。
+// 写真販売サイトはこのファイルから大会・チーム・試合をまとめて作り、撮影者は試合を選んで写真を登録できる。
+// key は同じ大会を何度書き出しても変わらないので、日程の変更やトーナメントの勝ち上がりを読み込み直して反映できる
+const photoDayDate = (cat, d, t) => {
+  const picked = cat.config.dayDates || [];
+  if (picked[d]) return picked[d];
+  if (!d) return t.date || null;
+  const x = (cat.config.extraDays || [])[d - 1];
+  return (x && x.date) || null;
+};
+const refLabelOf = (ref, byCode) => {
+  if (!ref) return null;
+  if (ref.t === 'grp') return `${ref.g}組${ref.r}位`;
+  if (ref.t === 'win' || ref.t === 'lose') {
+    const m = byCode[ref.m];
+    return `${m ? m.label : ref.m}の${ref.t === 'win' ? '勝者' : '敗者'}`;
+  }
+  return null;
+};
+route('GET', '/api/admin/tournaments/:id/photo-export', async ({ db, params, user }) => {
+  const t = await getTournamentForRead(db, params.id, user);
+  const cats = await loadFull(db, t);
+  const teams = [];
+  const matches = [];
+  const pad = (n) => String(n).padStart(2, '0');
+  const at = (date, min) => `${date}T${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
+  for (const c of cats) {
+    for (const x of c.teams) teams.push({ key: x.id, name: x.name, short_name: x.short_name || null, category: c.name, group: x.group_label || null });
+    const byCode = Object.fromEntries(c.matches.filter((m) => m.code).map((m) => [m.code, m]));
+    for (const m of c.matches) {
+      const date = photoDayDate(c, dayOf(c.config, m.slot), t);
+      if (!date) continue; // 日付が決まっていない日の試合は書き出さない
+      const len = matchLengthFor(c.config, m) || 20;
+      matches.push({
+        key: m.id, category: c.name, label: m.label || '試合', stage: m.stage, group: m.group_label || null,
+        court: courtName(c.config, m.court),
+        starts_at: at(date, m.start_min), ends_at: at(date, m.start_min + len),
+        team_a: m.home_team_id || null, team_b: m.away_team_id || null,
+        team_a_label: m.home_team_id ? null : refLabelOf(m.home_ref, byCode),
+        team_b_label: m.away_team_id ? null : refLabelOf(m.away_ref, byCode),
+      });
+    }
+  }
+  matches.sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.court.localeCompare(b.court));
+  return json({
+    format: 'mugen-photo.event', version: 1, source: 'INFINEX', exported_at: now(),
+    event: { key: t.id, name: t.name, held_on: t.date || null, end_on: t.end_date || null, venue: t.venue || null },
+    teams, matches,
+  });
+}, 'admin');
+
 route('GET', '/api/admin/tournaments/:id/closing', async ({ db, params, user }) => {
   const t = await getTournament(db, params.id, user);
   const rows = (await db.prepare('SELECT team_id, done, memo, updated_by, updated_at FROM closing_checks WHERE tournament_id = ?').bind(t.id).all()).results;

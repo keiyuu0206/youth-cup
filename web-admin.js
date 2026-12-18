@@ -9,6 +9,22 @@ import { openReportLink } from './web-report.js';
 import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
 import { eventsPanel, openEventEditor } from './web-events.js';
 import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
+
+// 写真販売サイト（MUGEN PHOTO）で読み込むファイル（大会・チーム・試合の日時とコート）をダウンロードする
+async function exportForPhoto(t) {
+  await run(async () => {
+    const data = await api('GET', `/api/admin/tournaments/${t.id}/photo-export`);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${t.name.replace(/[\\/:*?"<>|]/g, '_')}_写真販売用.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(`書き出しました（チーム ${data.teams.length}・試合 ${data.matches.length}）。写真販売サイトの「大会を読み込む」で使えます`);
+  });
+}
 import { evTime, evCovers, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, matchLength, matchLengthFor, manualLabel, planBrackets, standingsView, bracketView, TIEBREAK_LABEL, dayOf, dayTotal, dayLabel, dayDate, absMin, refBadge, setRefereeMode, refereeCounts, REF_MODES, isRankLeague, finishedTeamsView, tmSide, statusOf } from './web-views.js';
 
 const STATUS = {
@@ -1610,6 +1626,7 @@ async function tournamentView(root, id, navigate) {
         h('button', { class: 'btn', type: 'button', onclick: () => openRetime(cat) }, '時間の調整'),
         simple() ? null : h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
         h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
+        isOp() ? null : h('button', { class: 'btn', type: 'button', title: '写真販売サイト（MUGEN PHOTO）で読み込むファイルを作ります', onclick: () => exportForPhoto(t) }, '写真販売用に書き出す'),
         isViewer() ? null : h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates({ ...t, notices: data.notices }, { cats: data.categories, outline: (t.settings || {}).outline, readOnly: ro(), onNotice: ro() ? null : (text) => noticeFromText(t, text) }) }, 'LINEで送る文'),
         t.status === 'draft' ? null : h('a', { class: 'btn', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます' }, '保護者の画面を見る'),
         ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
