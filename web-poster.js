@@ -24,6 +24,46 @@ const loadImg = (src) => new Promise((resolve) => {
   im.src = src;
 });
 
+// ロゴの明るさ（色のある部分の平均）。黒いロゴを暗い背景に、白いロゴを明るい背景に置くと見えなくなるため、
+// 見えにくいときだけロゴの後ろに丸い台紙を敷く。'dark'＝ほぼ黒、'light'＝ほぼ白、''＝そのままで見える
+function logoTone(img) {
+  if (img._tone !== undefined) return img._tone;
+  let tone = '';
+  try {
+    const n = 48, c = document.createElement('canvas'); c.width = n; c.height = n;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n);
+    const d = x.getImageData(0, 0, n, n).data;
+    let cnt = 0, sum = 0, see = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 60) continue;
+      // 一番明るい色の成分（赤や青のロゴは暗い背景でも見えるので「暗い」に数えない）と、一番暗い成分
+      const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
+      cnt++;
+      if (hi < 70) sum++; // ほぼ黒
+      if (lo > 215) see++; // ほぼ白
+    }
+    if (cnt > n * n * 0.04) {
+      if (sum / cnt > 0.8) tone = 'dark';
+      else if (see / cnt > 0.8) tone = 'light';
+    }
+  } catch { tone = ''; }
+  img._tone = tone;
+  return tone;
+}
+// ロゴを描く。背景（onLight＝明るい背景）で見えにくいロゴは、丸い台紙の上に少し小さく描く
+function drawLogoFit(ctx, img, cx, cy, size, onLight) {
+  const tone = logoTone(img);
+  const need = onLight ? tone === 'light' : tone === 'dark';
+  let s = size;
+  if (need) {
+    ctx.save(); ctx.fillStyle = onLight ? '#1c1917' : '#ffffff';
+    ctx.beginPath(); ctx.arc(cx, cy, size / 2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    s = size * 0.68;
+  }
+  const k = Math.min(s / img.width, s / img.height);
+  ctx.drawImage(img, cx - (img.width * k) / 2, cy - (img.height * k) / 2, img.width * k, img.height * k);
+}
+
 // 一覧に載せる行（番号・チーム）
 function rowsOf(cat, kind) {
   const tm = teamMap(cat);
@@ -136,7 +176,7 @@ function footModern(ctx, W, H, u, o, accent, lift = 0) {
 }
 // チームのロゴ（無いときは頭文字の丸）
 function crestModern(ctx, img, team, cx, cy, size, onLight) {
-  if (img) { const k = Math.min(size / img.width, size / img.height); ctx.drawImage(img, cx - (img.width * k) / 2, cy - (img.height * k) / 2, img.width * k, img.height * k); return; }
+  if (img) { drawLogoFit(ctx, img, cx, cy, size, onLight); return; }
   ctx.fillStyle = onLight ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(cx, cy, size / 2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = onLight ? '#0c0a09' : '#e7e5e4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 ${size * 0.46}px ${FONT}`;
   ctx.fillText(team ? [...(team.short_name || team.name)][0] || '' : '', cx, cy + size * 0.03); ctx.textAlign = 'left';
@@ -333,11 +373,7 @@ function drawName(ctx, text, x, cy, maxW, fs, align, color, u) {
 }
 
 function crestAt(ctx, img, team, cx, cy, size, u) {
-  if (img) {
-    const r = Math.min(size / img.width, size / img.height);
-    ctx.drawImage(img, cx - (img.width * r) / 2, cy - (img.height * r) / 2, img.width * r, img.height * r);
-    return;
-  }
+  if (img) { drawLogoFit(ctx, img, cx, cy, size, false); return; }
   ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(cx, cy, size / 2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#e8ecea'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 ${size * 0.46}px ${FONT}`;
   ctx.fillText(team ? [...(team.short_name || team.name)][0] : '?', cx, cy + 1);
@@ -1289,6 +1325,7 @@ function bgPhoto(ctx, W, H, img, dark) {
 function logoTile(ctx, img, team, cx, cy, size) {
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = size * 0.08; ctx.shadowOffsetY = size * 0.03;
   if (img) {
+    if (logoTone(img) === 'dark') { ctx.restore(); drawLogoFit(ctx, img, cx, cy, size, false); return; }
     const k = Math.min(size / img.width, size / img.height);
     ctx.drawImage(img, cx - (img.width * k) / 2, cy - (img.height * k) / 2, img.width * k, img.height * k);
     ctx.restore(); return;
