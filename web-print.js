@@ -1,7 +1,7 @@
 // 組合せ・結果を A4 縦で出力する（ブラウザの印刷から「PDFとして保存」）
 import { printPamphlet, THEMES, SIZES } from './web-pamphlet.js';
 import { openResultPoster, openMatchPoster } from './web-poster.js';
-import { h, mount, modal, toast, formatDate, toHHMM } from './web-ui.js';
+import { h, mount, modal, toast, formatDate, toHHMM, fixFloating } from './web-ui.js';
 import { qrDataUrl } from './web-qr.js';
 import { buildXlsx, downloadBlob } from './web-xlsx.js';
 import { eventsOf, evTime, evGap, evCourts, evSide, teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, dayDate, absMin, winnerSide, bracketView, bracketNames, TIEBREAK_LABEL, matchLength, isRankLeague, refBadge, refereeMode } from './web-views.js';
@@ -216,7 +216,7 @@ export function runPrint(doc, fileTitle, pageCss = '', onAfter = null) {
   const vp = isMobilePrint() && window.innerWidth < 800 ? document.querySelector('meta[name="viewport"]') : null;
   const vpOld = vp ? vp.getAttribute('content') : '';
   let restored = !vp;
-  const restoreVp = () => { if (restored) return; restored = true; vp.setAttribute('content', vpOld); document.removeEventListener('touchstart', onTouch, true); };
+  const restoreVp = () => { if (restored) return; restored = true; vp.setAttribute('content', vpOld); setTimeout(fixFloating, 120); setTimeout(fixFloating, 600); document.removeEventListener('touchstart', onTouch, true); };
   const onTouch = () => restoreVp();
   if (vp) {
     vp.setAttribute('content', 'width=800, viewport-fit=cover');

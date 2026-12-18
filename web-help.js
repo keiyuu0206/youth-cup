@@ -69,6 +69,7 @@ function openHelp() {
     out,
     suggest && suggest.diag ? h('div', { class: 'help-diag' },
       h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: diag }, 'AIの動作を確認する（管理者向け）'), diagOut) : null) });
-  setTimeout(() => input.focus(), 50);
+  // スマホでは開いた瞬間にキーボードを出さない（画面が狭くなり、下のメニューの位置も崩れやすいため）
+  if (!window.matchMedia('(pointer: coarse)').matches) setTimeout(() => input.focus(), 50);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); } });
 }

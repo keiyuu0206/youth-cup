@@ -619,3 +619,26 @@ export function mapUrl(t) {
   const q = addr || (t && t.venue) || '';
   return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : null;
 }
+
+// iPhone（特にホーム画面に追加したアプリ）では、キーボードや印刷の画面を閉じたあと、
+// 画面の下に固定したメニュー・［更新］・［?］が画面の途中に浮いたまま残ることがある。
+// 閉じたのを見つけたら、画面を1回だけ動かして元の位置に戻す
+export function fixFloating() {
+  const x = window.scrollX, y = window.scrollY;
+  window.scrollTo(x, y + 1);
+  requestAnimationFrame(() => window.scrollTo(x, y));
+}
+if (typeof window !== 'undefined' && !window.__fixFloating) {
+  window.__fixFloating = true;
+  const isField = (el) => el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+  document.addEventListener('focusout', (e) => { if (isField(e.target)) setTimeout(() => { if (!isField(document.activeElement)) fixFloating(); }, 150); });
+  if (window.visualViewport) {
+    let last = window.visualViewport.height;
+    window.visualViewport.addEventListener('resize', () => {
+      const now = window.visualViewport.height;
+      if (now > last + 80) setTimeout(fixFloating, 80); // キーボードが閉じた
+      last = now;
+    });
+  }
+  window.addEventListener('pageshow', () => setTimeout(fixFloating, 50));
+}
