@@ -430,3 +430,4 @@
 
 ## 写真販売用の書き出し（INFINITY版だけ）
 - ダッシュボードの［写真販売用に書き出す］と `GET /api/admin/tournaments/:id/photo-export` は INFINITY版だけ。販売版ではボタンを出さず（web-admin.js の SALES）、APIも404。
+- 紹介ページ「準備は、貼り付けて…」の手順⑤は、prep.mp4 が終わったあとに m/share.webp（URL・QR・LINE・保護者のスマホを並べた1枚）を4.5秒重ねて光らせ、頭に戻る（lp.js の showStill。動画はloopなし）。share.webp のQRは https://cup.infinex.cloud/demo を指す。

@@ -50,18 +50,41 @@ document.documentElement.classList.remove('no-js');
   // 使い方：動画の進み具合に合わせて、今の手順を光らせる
   const prep = $('#prepVideo');
   const steps = $$('#steps li');
+  // ⑤（data-from="end"）は動画が終わったあとに、1枚の画面（.step-still）を少し見せてから頭に戻る
+  const still = $('.step-still');
+  const lastIdx = steps.findIndex((li) => li.dataset.from === 'end');
+  let stillTimer = null;
   const mark = (t) => {
     let cur = 0;
-    steps.forEach((li, i) => { if (t >= Number(li.dataset.from)) cur = i; });
+    if (still && still.classList.contains('on') && lastIdx >= 0) cur = lastIdx;
+    else steps.forEach((li, i) => { if (li.dataset.from !== 'end' && t >= Number(li.dataset.from)) cur = i; });
     steps.forEach((li, i) => li.classList.toggle('on', i === cur));
+  };
+  const hideStill = () => { clearTimeout(stillTimer); if (still) still.classList.remove('on'); };
+  const showStill = () => {
+    if (!still) return;
+    clearTimeout(stillTimer);
+    still.classList.add('on'); prep.pause(); mark(0);
+    if (calm) return; // 動きを減らす設定のときは、押されるまでそのまま
+    stillTimer = setTimeout(() => {
+      hideStill(); prep.currentTime = 0; mark(0);
+      const r = prep.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < innerHeight) prep.play().catch(() => {});
+    }, 4500);
   };
   if (prep && steps.length) {
     mark(0);
     prep.addEventListener('timeupdate', () => mark(prep.currentTime));
-    // 手順を押すと、その場面から再生
+    prep.addEventListener('ended', showStill);
+    prep.addEventListener('play', () => { if (still && still.classList.contains('on')) { hideStill(); mark(prep.currentTime); } });
+    // 手順を押すと、その場面から再生（⑤は1枚の画面を出す）
     steps.forEach((li) => {
       li.style.cursor = 'pointer';
-      li.addEventListener('click', () => { load(prep); prep.currentTime = Number(li.dataset.from) + 0.05; prep.play().catch(() => {}); mark(prep.currentTime); });
+      li.addEventListener('click', () => {
+        load(prep);
+        if (li.dataset.from === 'end') { showStill(); return; }
+        hideStill(); prep.currentTime = Number(li.dataset.from) + 0.05; prep.play().catch(() => {}); mark(prep.currentTime);
+      });
     });
   }
 
