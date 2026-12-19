@@ -922,9 +922,61 @@ function robotsTxt(env, url) {
   if (!isSales(env)) return 'User-agent: *\nDisallow: /\n';
   return `User-agent: *\nAllow: /$\nAllow: /lp/\nAllow: /legal\nAllow: /privacy\nAllow: /terms\nDisallow: /admin\nDisallow: /api/\nDisallow: /t/\nDisallow: /r/\nDisallow: /rep\nDisallow: /rcpt/\nDisallow: /open\nDisallow: /demo\nDisallow: /img/\n\nSitemap: https://${url.host}/sitemap.xml\n`;
 }
+// ===== 紹介ページの検索・AI向けの情報（販売用だけ） =====
+// よくある質問は紹介ページのHTMLから読む（受付中かどうかで出し分けている文も合わせる）。ページと説明がずれないように
+const htmlText = (x) => x.replace(/<br[^>]*>/g, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+function lpFaq(html, open) {
+  const out = [];
+  const drop = open ? 'only-soon' : 'only-open';
+  for (const m of html.matchAll(/<details(?: class="([^"]*)")?>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) {
+    if ((m[1] || '').split(/\s+/).includes(drop)) continue;
+    const a = m[3].replace(new RegExp(`<(span|p|div)[^>]*class="[^"]*\\b${drop}\\b[^"]*"[^>]*>[\\s\\S]*?<\\/\\1>`, 'g'), '');
+    const q = htmlText(m[2]), ans = htmlText(a);
+    if (q && ans) out.push({ q, a: ans });
+  }
+  return out;
+}
+const LP_FEATURES = ['大会要項（PDF）の自動作成', '組み分け（抽選）と日程表・組合せ表の自動作成', '結果を入れるだけで勝ち点・順位表・トーナメント表を自動で更新', '当日の時間の調整（遅れ・雨天中断・翌日への移動）と1つ前に戻す', '保護者・チーム向けの速報ページ（アプリ・登録不要、URLとQRで共有）', '審判・コーチがLINEから結果を報告（本部が承認して公開）', '参加費の受付と領収書（インボイス・適格簡易請求書に対応）', '組合せ・日程表・トーナメント表・駐車券のPDF出力', '結果速報・順位表などのSNS画像（Instagram・X用）', 'チームマスタ（チーム名・都道府県・ロゴを次の大会で自動入力）', 'エキシビジョン・余興の時間枠と、空きコートのトレーニングマッチ'];
+const LP_DESC = '少年サッカー大会の運営アプリ。要項づくり、組み分け、日程表、勝ち点・順位計算、トーナメント表、当日の結果速報、参加費と領収書までをひとつのアプリで。保護者はURLやQRを開くだけで日程・結果・順位を見られます。';
+function lpJsonLd(host, open, faq) {
+  const base = `https://${host}`;
+  const app = {
+    '@type': 'SoftwareApplication', '@id': `${base}/#app`, name: 'INFINEX', url: `${base}/`, image: `${base}/lp/m/og.png`,
+    description: LP_DESC, inLanguage: 'ja', applicationCategory: 'BusinessApplication', applicationSubCategory: '少年サッカー大会の運営',
+    operatingSystem: 'Web（iPhone・Android・パソコンのブラウザ）', featureList: LP_FEATURES, publisher: { '@id': `${base}/#org` },
+  };
+  if (open) {
+    app.offers = [
+      { '@type': 'Offer', name: '無料プラン', price: '0', priceCurrency: 'JPY', description: '大会1件（1カテゴリ）・1大会10チームまで。すべての機能を使えます。', url: `${base}/#pricing` },
+      { '@type': 'Offer', name: '有料プラン', price: '1000', priceCurrency: 'JPY', description: '大会20件まで（カテゴリごとに1件）、チーム数の上限なし。月額・税込、毎月自動更新。', url: `${base}/#pricing`,
+        priceSpecification: { '@type': 'UnitPriceSpecification', price: '1000', priceCurrency: 'JPY', unitText: '月', valueAddedTaxIncluded: true } },
+    ];
+  }
+  const graph = [
+    { '@type': 'Organization', '@id': `${base}/#org`, name: 'INFINEX', url: `${base}/`, logo: `${base}/apple-touch-icon.png` },
+    { '@type': 'WebSite', '@id': `${base}/#site`, name: 'INFINEX', url: `${base}/`, inLanguage: 'ja', publisher: { '@id': `${base}/#org` } },
+    app,
+  ];
+  if (faq.length) graph.push({ '@type': 'FAQPage', '@id': `${base}/#faq`, mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
+  return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`;
+}
+// AI（ChatGPT・Perplexity など）に読んでもらうための説明（/llms.txt）
+function llmsTxt(host, open, faq) {
+  const base = `https://${host}`;
+  return [
+    '# INFINEX（少年サッカー大会の運営アプリ）', '', `> ${LP_DESC}`, '',
+    '## 主な機能', ...LP_FEATURES.map((f) => `- ${f}`), '',
+    '## 料金',
+    ...(open ? ['- 無料プラン：0円。大会1件（1カテゴリ）・1大会10チームまで。すべての機能を使えます。', '- 有料プラン：月額1,000円（税込）、毎月自動更新。大会20件まで（カテゴリごとに1件）、チーム数の上限なし（最大26組・12面・4日間）。', '- 保護者・チームの方が料金を支払うことはありません。']
+      : ['- 料金プランは近日公開予定です。保護者・チームの方が料金を支払うことはありません。']), '',
+    '## よくある質問', ...faq.flatMap((f) => [`### ${f.q}`, f.a, '']),
+    '## リンク', `- 紹介ページ: ${base}/`, `- 登録なしで触れるデモ: ${base}/#demo`, `- 料金: ${base}/#pricing`, `- 特定商取引法に基づく表記: ${base}/legal`, `- プライバシーポリシー: ${base}/privacy`, `- 利用規約: ${base}/terms`, '',
+  ].join('\n');
+}
+const SITE_UPDATED = '2026-12-20'; // 紹介ページを直したら日付も更新する
 function sitemapXml(url) {
   const pages = [['/', '1.0'], ['/legal', '0.3'], ['/privacy', '0.3'], ['/terms', '0.3']];
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(([u, pr]) => `  <url><loc>https://${url.host}${u}</loc><priority>${pr}</priority></url>`).join('\n')}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(([u, pr]) => `  <url><loc>https://${url.host}${u}</loc><lastmod>${SITE_UPDATED}</lastmod><priority>${pr}</priority></url>`).join('\n')}\n</urlset>\n`;
 }
 
 // ---------- ルーティング ----------
@@ -955,9 +1007,17 @@ export default {
       const r = await env.ASSETS.fetch(new Request(new URL('/lp/', url), req));
       if (r.ok) {
         const open = env.SIGNUP_OPEN === '1' || env.SIGNUP_OPEN === 'true';
-        const html = (await r.text()).replace('<html lang="ja" class="no-js">', `<html lang="ja" class="no-js${open ? ' is-open' : ''}">`);
+        const raw = await r.text();
+        const html = raw.replace('<html lang="ja" class="no-js">', `<html lang="ja" class="no-js${open ? ' is-open' : ''}">`)
+          .replace('</head>', `${lpJsonLd(url.host, open, lpFaq(raw, open))}\n</head>`);
         return new Response(req.method === 'HEAD' ? null : html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
       }
+    }
+    if (url.pathname === '/llms.txt' && env.EDITION === 'sales' && env.ASSETS) {
+      const r = await env.ASSETS.fetch(new Request(new URL('/lp/', url)));
+      const open = env.SIGNUP_OPEN === '1' || env.SIGNUP_OPEN === 'true';
+      const raw = r.ok ? await r.text() : '';
+      return new Response(llmsTxt(url.host, open, lpFaq(raw, open)), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     }
     // 規約などのページ：よく使われる別の書き方（/legal/tokushoho、/tokushoho など）からも開けるようにする
     {

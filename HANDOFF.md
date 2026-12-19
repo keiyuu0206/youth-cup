@@ -421,3 +421,9 @@
 - エキシビジョンの「重なる試合をずらす」：保存後に retime の `picked` を呼ぶ（そのコート・その日のまだの試合を、重なり分まとめて後ろへ）。［↶ 1つ前に戻す］で戻せる。
 - エキシビジョンには `scope`（'all'＝全体の休憩：全コートを止め、ずらすのも全コート／'court'＝1コートだけ：ずらすのもそのコートだけ）と `gap`（終わった後の空き時間・0〜120分）がある。ずらす分＝終了＋gap −重なる最初の試合の開始。scope 'all' の時間帯は全コートにTMを入れられない（409）。scope のない古い枠はコートの数で判定。
 - 注意：バックアップの復元・大会のコピーには events が付いていかない（カテゴリ・チームIDが変わるため）。
+
+## 紹介ページ（販売用）の検索・AI対策（2026-12-20）
+- manuals/lp/index.html：canonical（https://cup.infinex.cloud/）・og:site_name・og:locale・twitter:*・robots(max-image-preview:large)・apple-touch-icon・llms.txt への alternate を追加。規約3ページ（legal/privacy/terms）に description と canonical。
+- worker.js：トップ（/）を返すときに構造化データ（JSON-LD：Organization・WebSite・SoftwareApplication・FAQPage）を </head> の前に入れる（lpJsonLd）。料金（offers）は受付中（SIGNUP_OPEN）のときだけ。よくある質問はページのHTMLの <details> から読む（lpFaq。only-open／only-soon の出し分けも合わせる）ので、質問を直せば自動で揃う。
+- /llms.txt（販売用だけ）：AI向けの説明（機能・料金・よくある質問・リンク）。機能の一覧は LP_FEATURES、説明は LP_DESC（機能を増やしたらここも直す）。
+- sitemap.xml に lastmod（SITE_UPDATED）。紹介ページを直したら日付を更新する。
