@@ -69,7 +69,7 @@ export function confirmDialog(title, text, okLabel = 'OK', danger = false) {
     let done = false;
     modal({
       title,
-      content: h('p', null, text),
+      content: h('p', { style: { whiteSpace: 'pre-line' } }, text),
       actions: [
         { label: 'キャンセル', kind: 'btn-ghost', onClick: () => { done = true; resolve(false); } },
         { label: okLabel, kind: danger ? 'btn-danger' : 'btn-primary', onClick: () => { done = true; resolve(true); } },

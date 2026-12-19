@@ -2854,6 +2854,8 @@ async function tournamentView(root, id, navigate) {
             if (m && m.id === st.moveSel) { st.moveSel = null; render(); return; }
             const matchId = st.moveSel;
             st.moveSel = null;
+            // 誤タップで気づかずに動かさないよう、何と何を入れ替えるかを見せて確認する
+            if (!(await confirmMove(cat, cat.matches.find((x) => x.id === matchId), m, slot, court))) { render(); return; }
             if (await run(() => api('POST', `/api/admin/categories/${cat.id}/move`, { matchId, slot, court }), '入れ替えました（間違えたときは［↶ 1つ前に戻す］）')) { await reload(); await askRenumber(cat.id); }
             else render();
           },
@@ -2867,6 +2869,19 @@ async function tournamentView(root, id, navigate) {
 
   const evSideName = (cat, v) => evSide(cat, v).text;
 
+  // 日程の入れ替えの確認：選んだ試合と、移動先（試合 または 空いた枠）を並べて見せる
+  async function confirmMove(cat, a, b, slot, court) {
+    if (!a) return false;
+    const cache = { teams: teamMap(cat), codes: codeMap(cat) };
+    const vs = (m) => `${sideInfo(m, 'home', cat, cache).text} - ${sideInfo(m, 'away', cat, cache).text}`;
+    const at = (m) => `${toHHMM(m.start_min)} ${courtName(cat.config, m.court)}`;
+    const slotTime = (() => { const xs = cat.matches.filter((x) => x.slot === slot); return xs.length ? toHHMM(Math.min(...xs.map((x) => x.start_min))) : `第${slot + 1}枠`; })();
+    const body = b
+      ? `【${a.label}】${vs(a)}\n　${at(a)} → ${at(b)}\n\n【${b.label}】${vs(b)}\n　${at(b)} → ${at(a)}\n\n2つの試合の時刻・コートが入れ替わります。`
+      : `【${a.label}】${vs(a)}\n　${at(a)} → ${slotTime} ${courtName(cat.config, court)}（空いている枠）\n\nこの試合の時刻・コートが変わります。`;
+    return confirmDialog(b ? 'この2試合を入れ替えますか？' : 'この試合を移動しますか？', `${body}\n間違えたときは［↶ 1つ前に戻す］で戻せます。`, b ? '入れ替える' : '移動する');
+  }
+
   // 日程で試合を選んでいるとき：左右の入れ替え・選択の解除
   function selectedBar(cat) {
     const m = st.moveSel && cat.matches.find((x) => x.id === st.moveSel);
@@ -2879,7 +2894,9 @@ async function tournamentView(root, id, navigate) {
       data.tournament.status === 'live' && m.status === 'none' ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { st.moveSel = null; render(); openDelay(cat, m); } }, 'このコートの時間をずらす') : null,
       data.tournament.status === 'live' && m.status === 'none' ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => { st.moveSel = null; render(); openToEnd(cat, m); } }, 'コートの最後に回す') : null,
       h('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: async () => {
-        const id2 = m.id; st.moveSel = null;
+        const id2 = m.id;
+        if (!(await confirmDialog('左右を入れ替えますか？', `${m.label}　${hn} - ${an}\n↓\n${m.label}　${an} - ${hn}\n\n左側（審判の担当など）が反対になります。結果が入っている場合は得点も一緒に入れ替えます。`, '入れ替える'))) return;
+        st.moveSel = null;
         if (await run(() => api('POST', `/api/admin/matches/${id2}/flip`), '左右を入れ替えました（間違えたときは［↶ 1つ前に戻す］）')) await reload(); else render();
       } }, '⇄ 左右を入れ替える'),
       h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => { st.moveSel = null; render(); } }, '選択を解除'));
