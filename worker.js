@@ -392,6 +392,8 @@ const OPERATOR_ADMIN = [['POST', /^\/api\/admin\/tournaments\/[^/]+\/lost$/],
   // お知らせ・閉会の確認・LINEの定型文
   ['POST', /^\/api\/admin\/tournaments\/[^/]+\/notices$/], ['PATCH', /^\/api\/admin\/notices\/[^/]+$/], ['DELETE', /^\/api\/admin\/notices\/[^/]+$/],
   ['GET', /^\/api\/admin\/tournaments\/[^/]+\/closing$/], ['PATCH', /^\/api\/admin\/tournaments\/[^/]+\/closing\/[^/]+$/],
+  // 写真販売（MUGEN PHOTO）用の書き出し：当日、トーナメントの試合ができたあとに本部で書き出せるように（読み取りだけ）
+  ['GET', /^\/api\/admin\/tournaments\/[^/]+\/photo-export$/],
   ['GET', /^\/api\/admin\/msg-templates$/], ['POST', /^\/api\/admin\/msg-templates$/], ['PATCH', /^\/api\/admin\/msg-templates\/[^/]+$/], ['DELETE', /^\/api\/admin\/msg-templates\/[^/]+$/], ['PATCH', /^\/api\/admin\/lost\/[^/]+$/], ['DELETE', /^\/api\/admin\/lost\/[^/]+$/],
   // 当日の運営：大会の画面の表示、時間の調整・元に戻す、時間をずらす、組み合わせ・左右の入れ替え、節の番号、チームの棄権
   ['GET', /^\/api\/admin\/tournaments\/[^/]+$/], ['GET', /^\/api\/admin\/categories\/[^/]+\/retime\/history$/],
