@@ -3288,7 +3288,8 @@ const refLabelOf = (ref, byCode) => {
   }
   return null;
 };
-route('GET', '/api/admin/tournaments/:id/photo-export', async ({ db, params, user }) => {
+route('GET', '/api/admin/tournaments/:id/photo-export', async ({ db, env, params, user }) => {
+  if (isSales(env)) fail(404, 'この機能はありません');
   const t = await getTournamentForRead(db, params.id, user);
   const cats = await loadFull(db, t);
   const teams = [];

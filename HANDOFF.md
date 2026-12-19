@@ -427,3 +427,6 @@
 - worker.js：トップ（/）を返すときに構造化データ（JSON-LD：Organization・WebSite・SoftwareApplication・FAQPage）を </head> の前に入れる（lpJsonLd）。料金（offers）は受付中（SIGNUP_OPEN）のときだけ。よくある質問はページのHTMLの <details> から読む（lpFaq。only-open／only-soon の出し分けも合わせる）ので、質問を直せば自動で揃う。
 - /llms.txt（販売用だけ）：AI向けの説明（機能・料金・よくある質問・リンク）。機能の一覧は LP_FEATURES、説明は LP_DESC（機能を増やしたらここも直す）。
 - sitemap.xml に lastmod（SITE_UPDATED）。紹介ページを直したら日付を更新する。
+
+## 写真販売用の書き出し（INFINITY版だけ）
+- ダッシュボードの［写真販売用に書き出す］と `GET /api/admin/tournaments/:id/photo-export` は INFINITY版だけ。販売版ではボタンを出さず（web-admin.js の SALES）、APIも404。

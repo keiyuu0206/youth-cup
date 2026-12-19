@@ -1626,7 +1626,8 @@ async function tournamentView(root, id, navigate) {
         h('button', { class: 'btn', type: 'button', onclick: () => openRetime(cat) }, '時間の調整'),
         simple() ? null : h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
         h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
-        h('button', { class: 'btn', type: 'button', title: '写真販売サイト（MUGEN PHOTO）で読み込むファイルを作ります', onclick: () => exportForPhoto(t) }, '写真販売用に書き出す'),
+        // 写真販売用の書き出しはINFINITY版だけ（販売版には出さない）
+        SALES ? null : h('button', { class: 'btn', type: 'button', title: '写真販売サイト（MUGEN PHOTO）で読み込むファイルを作ります', onclick: () => exportForPhoto(t) }, '写真販売用に書き出す'),
         isViewer() ? null : h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates({ ...t, notices: data.notices }, { cats: data.categories, outline: (t.settings || {}).outline, readOnly: ro(), onNotice: ro() ? null : (text) => noticeFromText(t, text) }) }, 'LINEで送る文'),
         t.status === 'draft' ? null : h('a', { class: 'btn', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます' }, '保護者の画面を見る'),
         ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
