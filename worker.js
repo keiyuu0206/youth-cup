@@ -973,7 +973,7 @@ function llmsTxt(host, open, faq) {
     '## リンク', `- 紹介ページ: ${base}/`, `- 登録なしで触れるデモ: ${base}/#demo`, `- 料金: ${base}/#pricing`, `- 特定商取引法に基づく表記: ${base}/legal`, `- プライバシーポリシー: ${base}/privacy`, `- 利用規約: ${base}/terms`, '',
   ].join('\n');
 }
-const SITE_UPDATED = '2026-12-20'; // 紹介ページを直したら日付も更新する
+const SITE_UPDATED = '2026-12-22'; // 紹介ページを直したら日付も更新する
 function sitemapXml(url) {
   const pages = [['/', '1.0'], ['/legal', '0.3'], ['/privacy', '0.3'], ['/terms', '0.3']];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(([u, pr]) => `  <url><loc>https://${url.host}${u}</loc><lastmod>${SITE_UPDATED}</lastmod><priority>${pr}</priority></url>`).join('\n')}\n</urlset>\n`;
