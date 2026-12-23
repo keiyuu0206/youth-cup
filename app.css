@@ -2936,3 +2936,17 @@ body.v2 .st-team span { max-width: none; }
 table.standings th { font-size: 0.75rem; }
 .stat-card b, .stat-value, .acc-v { white-space: nowrap; }
 .agenda .tc-top .state-badge { font-size: 0.75rem; }
+
+/* ===== チームロゴの確認（背景の透明化・描き直し） ===== */
+.modal:has(.lg-body) { max-width: 640px; }
+.lg-wait { padding: 48px 0; text-align: center; }
+.lg-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.lg-opt { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 2px solid var(--line); border-radius: 14px; cursor: pointer; }
+.lg-opt.on { border-color: var(--ink); }
+.lg-opt input { width: 20px; height: 20px; margin: 0; }
+.lg-img { display: block; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+.lg-img.color { background: #3d9659; }
+.lg-img img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lg-note { margin: 12px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); }
+.lg-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.lg-foot p { margin: 0; flex: 1 1 220px; }

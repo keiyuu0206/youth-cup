@@ -25,6 +25,8 @@ import WEB_OPS from './web-ops.js';
 import WEB_CLOSING from './web-closing.js';
 import WEB_HELP from './web-help.js';
 import WEB_EVENTS from './web-events.js';
+import WEB_LOGO from './web-logo.js';
+import WEB_LOGO_ENGINE from './web-logo-engine.js';
 import DEMO_BUNDLE from './demo/demo-bundle.json'; // デモ大会（12チーム・3リーグ・上位/下位トーナメント）のバックアップ
 import SCHEMA_SQL from './schema.sql';
 import { KB, searchKB, cardText } from './help-kb.js'; // 使い方のナレッジ（？ 使い方を聞く）
@@ -838,6 +840,8 @@ const STATIC = {
   '/web-closing.js': [WEB_CLOSING, JS],
   '/web-help.js': [WEB_HELP, JS],
   '/web-events.js': [WEB_EVENTS, JS],
+  '/web-logo.js': [WEB_LOGO, JS],
+  '/web-logo-engine.js': [WEB_LOGO_ENGINE, JS],
 };
 // 外部のスクリプトや埋め込みを許さない（画面はすべて自前のファイルで動く）
 const CSP = [

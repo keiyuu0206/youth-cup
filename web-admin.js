@@ -10,6 +10,15 @@ import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } fr
 import { eventsPanel, openEventEditor } from './web-events.js';
 import { openRetime as opsRetime, openWithdraw as opsWithdraw, openTmOpponent as opsTmOpponent, warningsList, teamReportPanel } from './web-ops.js';
 
+// チームロゴを選んだとき：背景の透明化・描き直しの案を見せて選んでもらう（部品は使うときだけ読み込む）。
+// 選んだあとは欄を空に戻し、同じ画像をもう一度選べるようにする
+async function chooseTeamLogo(e) {
+  const input = e.target, file = input.files[0];
+  const v = await run(async () => (await import('./web-logo.js')).pickTeamLogo(file));
+  input.value = '';
+  return v || null;
+}
+
 // 写真販売サイト（MUGEN PHOTO）で読み込むファイル（大会・チーム・試合の日時とコート）をダウンロードする
 async function exportForPhoto(t) {
   await run(async () => {
@@ -959,7 +968,7 @@ async function mastersView(root, navigate) {
           h('label', { class: 'field tm-pref' }, h('span', null, '都道府県'), prefPicker(f.prefecture, (v) => { f.prefecture = v; }))),
         h('div', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'small', style: { fontWeight: 700 } }, 'ロゴ'), img),
         h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', 'aria-label': 'チームロゴの画像', onchange: async (e) => {
-          const v = await run(() => resizeImage(e.target.files[0], 160));
+          const v = await chooseTeamLogo(e);
           if (v) { logoChanged = true; logo = v; drawImg(); }
         } }),
         m && m.uses ? h('p', { class: 'muted small', style: { margin: 0 } }, 'ここで変えても、これまでの大会の表示は変わりません。次に登録する大会から使われます。') : null,
@@ -2724,7 +2733,7 @@ async function tournamentView(root, id, navigate) {
           h('label', { class: 'field tm-pref' }, h('span', null, '都道府県'), prefPicker(f.prefecture, (v) => { f.prefecture = v; }))),
         h('div', null, h('span', { class: 'small', style: { fontWeight: 700 } }, 'ロゴ'), img,
           h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', 'aria-label': 'チームロゴの画像', onchange: async (e) => {
-            const v = await run(() => resizeImage(e.target.files[0], 160));
+            const v = await chooseTeamLogo(e);
             if (v) { f.logo = v; drawImg(); }
           } }))),
       actions: [{ label: 'キャンセル', kind: 'btn-ghost' }, { label: '保存', kind: 'btn-primary', onClick: async () => {
@@ -2766,6 +2775,7 @@ async function tournamentView(root, id, navigate) {
       mount(summary, `一致 ${n('match')}件・確認 ${n('similar')}件・新規 ${n('new')}件`, left ? h('strong', { style: { color: 'var(--live)', marginLeft: '8px' } }, `選んでいない行が${left}件あります`) : null);
     };
     const drawRow = (it, box) => {
+      const lg = h('span', null, it.logo ? h('img', { class: 'tm-logo', src: it.logo, alt: '選んだロゴ' }) : null);
       const m = it.choice && byId[it.choice];
       const opts = it.status === 'match' ? [it.master] : it.candidates;
       const preview = m ? teamName(m, it.suf) + prefText(m.prefecture || it.pref) : it.choice === 'new' ? teamName({ name: it.mname || '' }, it.msuf) + prefText(it.mpref) : '';
@@ -2787,7 +2797,7 @@ async function tournamentView(root, id, navigate) {
           h('label', { class: 'field tm-suf' }, h('span', null, 'A・Bなど'), h('input', { type: 'text', value: it.msuf, maxlength: 4, oninput: (e) => { it.msuf = e.target.value.trim(); pv.textContent = `大会での名前：${teamName({ name: it.mname }, it.msuf)}${prefText(it.mpref)}`; } })),
           h('label', { class: 'field tm-pref' }, h('span', null, '都道府県'), prefPicker(it.mpref, (v) => { it.mpref = v; pv.textContent = `大会での名前：${teamName({ name: it.mname }, it.msuf)}${prefText(it.mpref)}`; })),
           h('label', { class: 'field tm-short' }, h('span', null, '略称（任意）'), h('input', { type: 'text', value: it.mshort, oninput: (e) => { it.mshort = e.target.value; } })),
-          h('label', { class: 'field tm-logo-field' }, h('span', null, 'ロゴ（任意）'), h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', onchange: async (e) => { it.logo = await run(() => resizeImage(e.target.files[0], 160)); } })),
+          h('label', { class: 'field tm-logo-field' }, h('span', null, 'ロゴ（任意）'), h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', onchange: async (e) => { const v = await chooseTeamLogo(e); if (v) { it.logo = v; mount(lg, h('img', { class: 'tm-logo', src: v, alt: '選んだロゴ' })); } } }), lg),
           h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: it.toMaster, onchange: (e) => { it.toMaster = e.target.checked; } }), 'チームマスタにも登録する（次回から自動で入ります）')) : null,
         h('div', { class: 'tm-preview muted small' }));
       const pv = box.querySelector('.tm-preview');
