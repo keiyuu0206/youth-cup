@@ -2733,3 +2733,206 @@ body:has(.refresh-fab.with-nav) .help-fab, body:has(.sc-main .sc-tabs):has(.refr
 .help-diag { border-top: 1px dashed var(--line); padding-top: 10px; }
 .help-diag-list { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 0.9rem; }
 .help-diag-list small { color: var(--muted); }
+
+/* ============================================================
+   見やすさ・押しやすさの見直し（2026-12-23）
+   ============================================================ */
+/* --- 共通：薄すぎる文字を濃く、小さすぎる文字を読める大きさに --- */
+:root { --ink-3: #746e69; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.v2 { --ink-3: #93a099; } }
+body.v2 { --v2-ink3: #69716b; }
+.btn-line { background: #067a38; border-color: #067a38; }
+.btn-line:hover { background: #056630; border-color: #056630; }
+.ref-mark { font-size: 0.72rem; }
+.state-badge, .tl-top .tag, .tl-top .state-badge, .sc-rstat, .tab-n { font-size: 0.75rem; }
+.ag-chip-wd, .ag-dot, .cl { font-size: 0.75rem; }
+.muted + .btn, .btn + p.muted, .chips + p.muted, .cat-pick + p.muted { margin-top: 8px !important; }
+.stack > .btn + p.muted, .stack > .field + p.muted { margin: 6px 2px 4px !important; }
+.sheet .search .ico, .search .ico { z-index: 1; }
+.search input[type="search"] { padding-left: 40px !important; }
+.pick .g { flex: none; white-space: nowrap; }
+.map-pill, .venue-link .map-pill { white-space: nowrap; flex: none; }
+.cp-name { white-space: nowrap; }
+summary { cursor: pointer; }
+.hint-fold { margin: 0 0 10px; }
+.hint-fold > summary { font-size: 0.82rem; color: var(--ink-2); padding: 8px 0; min-height: 36px; }
+.hint-fold p { margin: 0 0 6px; }
+
+/* たまに使うボタンをまとめる「折りたたみ」 */
+.more-fold { position: relative; }
+.more-fold > summary { list-style: none; }
+.more-fold > summary::-webkit-details-marker { display: none; }
+.more-fold > summary::after { content: '▾'; margin-left: 6px; font-size: 0.8em; }
+.more-fold[open] > summary::after { content: '▴'; }
+.more-pop { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; margin-top: 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.dash-actions > .more-fold[open] { flex: 1 1 100%; }
+.dash .stat-strip { margin: 14px 0 0; }
+@media (min-width: 761px) { .row > .more-fold .more-pop { position: absolute; right: 0; top: 100%; z-index: 20; width: max-content; box-shadow: 0 12px 30px -12px rgba(12, 10, 9, 0.3); } }
+
+/* --- 上の帯：［？］と［更新］ --- */
+.head-help { display: none; }
+.site-head.sc-head { display: block; }
+.site-head.sc-head > .wrap { width: 100%; }
+.site-head .head-refresh { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--lime); color: #0c0a09; font: inherit; font-size: 0.85rem; font-weight: 800; cursor: pointer; flex: none; white-space: nowrap; }
+.head-refresh .rf-icon { font-size: 1.05rem; line-height: 1; display: inline-block; }
+.head-refresh .rf-time { font-size: 0.75rem; font-weight: 700; }
+.head-refresh .rf-time:empty { display: none; }
+.head-refresh.busy .rf-icon { animation: rf-spin 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .head-refresh.busy .rf-icon { animation: none; } }
+@media (max-width: 899px) {
+  .head-help { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-height: 40px; padding: 0; font-weight: 900; font-size: 1.05rem; flex: none; }
+  body:has(.head-help) .help-fab { display: none; }
+  .site-head .head-menu-btn { min-height: 40px; }
+  .site-head .wrap { gap: 8px; }
+  .site-head:not(.sc-head) h1 { flex: 1 1 auto; }
+  .site-head.sc-head { position: sticky; top: 0; }
+  .sc-who { min-width: 0; flex: 1 1 0; }
+  .sc-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+}
+@media (max-width: 480px) {
+  .site-head.sc-head .head-menu-l { display: none; }
+  .site-head.sc-head .head-menu-btn { width: 40px; padding: 0; justify-content: center; }
+}
+@media (max-width: 359px) { .site-head .head-menu-l, .head-refresh .rf-label { display: none; } .site-head .head-menu-btn { width: 40px; padding: 0; justify-content: center; } }
+
+/* --- 保護者の画面 --- */
+/* 絞り込み［すべて・自チーム・これから・終了］：審判の説明に押されて幅が0になり、消えていた */
+.toolbar { flex-wrap: wrap; }
+.toolbar > .chips { flex: 1 1 0 !important; min-width: 0; }
+body.v2 .chip-btn { min-height: 38px; font-size: 0.85rem; }
+body.v2 .toolbar .chip-btn { padding: 0 14px; }
+body.v2 .outline-btn { min-height: 38px; font-size: 0.82rem; }
+body.v2 .map-pill, body.v2 .state-pill { font-family: inherit; font-size: 12px; letter-spacing: 0; font-weight: 700; }
+body.v2 .state-pill.live { background: #D42A2E; }
+body.v2 .mc-meta { font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0; }
+body.v2 .mc-st, body.v2 .st-badge, body.v2 .slot-head .live-label { font-family: inherit; font-size: 12px; letter-spacing: 0; }
+body.v2 .mc-row.lose .mc-name, body.v2 .mc-row.lose .mc-score { color: #69716b; }
+body.v2 table.standings th { font-family: inherit; font-size: 12px; letter-spacing: 0; }
+body.v2 .group-title, body.v2 .section-title { font-family: inherit; font-size: 13px; letter-spacing: 0; }
+body.v2 .bottom-nav button { font-size: 0.75rem; letter-spacing: -0.02em; }
+body.v2 .bottom-nav button:not([aria-current]) { color: var(--v2-ink2); }
+.bm .hd, .bm .hd * { font-size: 0.75rem; }
+.nb-more { min-height: 36px; }
+.mini-bars { display: flex; gap: 8px; margin-top: 12px; }
+.mini-bars:empty { display: none; }
+.mini-bar { flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px; font: inherit; font-size: 0.85rem; font-weight: 800; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; white-space: nowrap; }
+.mini-bar.is-notice { border-color: #f0b429; }
+.mini-bar .ico { width: 16px; height: 16px; flex: none; }
+.mini-bar .mini-go { margin-left: auto; color: var(--ink-3); }
+.lost-bar { min-height: 44px; }
+.lost-bar-label { white-space: nowrap; }
+.lost-bar-one { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; color: var(--ink); }
+.refresh-fab { min-height: 42px; padding-top: 0; padding-bottom: 0; }
+/* 順位表：長いチーム名は「…」で切らず、2行まで見せる */
+.st-team span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; overflow: hidden; }
+body.v2 .st-team span { max-width: none; }
+@media (min-width: 700px) { body.v2 .bottom-nav { left: 50%; right: auto; width: 560px; transform: translateX(-50%); } }
+
+/* --- 運営・スコアのスマホ画面 --- */
+.sc-thead { display: block; margin-bottom: 12px; }
+.sc-thead strong { font-size: 1.02rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sc-thead > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sc-thead > div:first-child strong { order: 3; flex: 1 1 100%; }
+.sc-thead .sc-thead-btns { display: flex; gap: 8px; margin-top: 8px; }
+.sc-thead .sc-mini { min-height: 40px; padding: 0 16px; font-size: 0.82rem; font-weight: 700; }
+.sc-subtabs { margin: 0 0 10px; }
+.sc-rteams > span { white-space: normal; overflow: visible; line-height: 1.35; overflow-wrap: anywhere; }
+.sc-rteams { min-width: 0; }
+.sc-rcta { min-width: 56px; text-align: center; }
+.op-list { display: grid; gap: 10px; }
+.op-item { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 10px; padding: 12px 16px; text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; cursor: pointer; }
+.op-item > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.op-item strong { font-size: 1rem; line-height: 1.4; }
+.op-item small { font-size: 0.8rem; line-height: 1.5; color: var(--ink-2); }
+.op-item .op-go { width: 18px; height: 18px; flex: none; color: var(--ink-3); }
+.op-item.is-main { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.op-item.is-main small, .op-item.is-main .op-go { color: inherit; opacity: 0.8; }
+.op-item.is-line { border-color: #067a38; }
+.op-item.is-line strong { color: #067a38; }
+.op-item.is-danger strong { color: #b91c1c; }
+@media (max-width: 899px) {
+  .sc-main .sc-tabs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 52px; padding: 4px 2px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: -0.02em; }
+  .sc-main .sc-tabs button .ico { width: 20px; height: 20px; }
+  .sc-main .sc-tabs button[aria-selected="true"] .ico { color: var(--lime); }
+  .sc-main .sc-tabs .tab-n { position: absolute; top: 2px; right: calc(50% - 24px); }
+  .sc-main .sc-tabs { overflow: visible; }
+  .sc-main:has(.sc-tabs) { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); }
+}
+.sc-main .sc-tabs button .ico { flex: none; }
+
+/* --- 管理画面（スマホ） --- */
+.tl-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cat-tabs { scroll-behavior: auto; }
+@media (max-width: 760px) {
+  .tl-row { grid-template-columns: 36px minmax(0, 1fr); }
+  .tl-name { padding: 2px 0; }
+  .tl-meta { white-space: normal; }
+  .tl-cats { grid-column: 1 / -1; padding-right: 72px; }
+  .tl-cat, .tl-cat.add { min-height: 36px; }
+  .tl-copy { grid-column: 2; grid-row: 2; justify-self: end; align-self: end; min-height: 36px; padding: 0 12px; border-radius: 999px; }
+  .row:has(> .more-fold) .btn-primary { order: -1; }
+  .row > .more-fold { flex: 0 1 auto; }
+  .row > .more-fold[open] { flex: 1 1 100%; }
+}
+@media (max-width: 959px) {
+  /* 大会の画面：帯をばらして、タブだけを上に残す（帯ごと残すと、画面の3分の1が隠れていた） */
+  .cat-bar { display: contents; }
+  .cat-bar-head { margin-top: 12px; row-gap: 8px; }
+  .cat-bar-head .cat-bar-meta { flex: 1 1 auto; }
+  .cat-bar-head .spacer { flex: 1 1 100%; height: 0; }
+  .cat-bar-head .btn { min-height: 40px; }
+  .cat-bar .cat-tabs, .cat-tabs { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 56px); z-index: 12; margin: 8px -16px 0; padding: 8px 16px !important; background: var(--bg); border-bottom: 1px solid var(--line);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), rgba(0, 0, 0, 0.25)); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), rgba(0, 0, 0, 0.25)); }
+  .cat-tabs .chip-btn { min-height: 40px; flex: none; }
+  .tv-current { padding: 10px 14px 10px 18px; margin-bottom: 10px; }
+  .tv-current-name strong { font-size: 1.05rem; }
+  .dash-actions > .btn, .dash-actions > .more-fold > summary { min-height: 44px; }
+  .aside-fold > summary { min-height: 48px; }
+}
+@media (max-width: 640px) {
+  .dash-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .dash-actions > .btn { width: 100%; padding: 0 8px; }
+  .dash-actions > .btn-primary, .dash-actions > .more-fold { grid-column: 1 / -1; }
+  .dash-actions > .more-fold > summary { width: 100%; }
+  /* 結果の入力：左右に並べると画面からはみ出すため、チームごとに1行ずつ（名前 → 得点）にする */
+  .result-row > .ri, .result-row .rs { min-width: 0; }
+  .result-row .rs-score { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 8px 12px; align-items: center; }
+  .result-row .rs-score > .rn { text-align: left !important; }
+  .result-row .rs-score > :nth-child(1) { grid-area: 1 / 1; }
+  .result-row .rs-score > :nth-child(2) { grid-area: 1 / 2; }
+  .result-row .rs-score > :nth-child(3) { display: none; }
+  .result-row .rs-score > :nth-child(4) { grid-area: 2 / 2; }
+  .result-row .rs-score > :nth-child(5) { grid-area: 2 / 1; }
+  .result-row .rs-score > input { width: 72px !important; min-height: 48px; }
+  .result-row .rs:not(.rs-score) select { max-width: 100%; flex: 1 1 100%; }
+  .result-row .rs.pk-row.is-off { display: none; }
+  .result-row .rs .btn { min-height: 40px; }
+}
+@media (max-width: 760px) {
+  .tl-name, .sc-thead strong { -webkit-line-clamp: 3; }
+  .tl-cats { grid-row: 2; align-self: center; }
+  .row:has(> .more-fold) > h2 { flex: 1 1 100%; order: -2; }
+  .row:has(> .more-fold) > .spacer { display: none; }
+}
+.sc-rteams > span, .st-team span, .tl-name, .sc-thead strong { text-wrap: pretty; }
+@media (max-width: 359px) {
+  .site-head.sc-head .sc-who strong { font-size: 0; gap: 0; }
+  .site-head.sc-head .sc-who small { display: none; }
+  .sc-row { grid-template-columns: 52px minmax(0, 1fr) auto auto; padding: 12px 10px; }
+  .sc-rteams { font-size: 0.88rem; }
+  .sc-rstat.none { font-size: 0.7rem; padding: 2px 6px; }
+  body.v2 .bottom-nav button { font-size: 0.69rem; letter-spacing: -0.05em; padding: 0; min-width: 0; }
+  body.v2 .bottom-nav .wrap { padding-left: 4px; padding-right: 4px; }
+}
+.result-row input[inputmode="numeric"]:not(:disabled) { border: 1.5px solid #b8b2ad; background: var(--surface); }
+@media (min-width: 641px) { .result-row .rs select { max-width: 320px; } }
+@media (max-width: 959px) {
+  .cat-scope.one-cat .cat-bar-name, .cat-scope.one-cat .cat-bar-label { display: none; }
+  .cat-bar-head { gap: 6px; }
+  .cat-bar-head .btn { padding: 0 12px; }
+  .cat-bar-head .refresh-inline small, .cat-bar-head .refresh-inline .rf-time { font-size: 0.7rem; }
+}
+.st-team span { max-width: none; }
+table.standings th { font-size: 0.75rem; }
+.stat-card b, .stat-value, .acc-v { white-space: nowrap; }
+.agenda .tc-top .state-badge { font-size: 0.75rem; }

@@ -4,7 +4,7 @@ import { openSnsChooser } from './web-poster.js';
 import { PREFS, parseLine, buildIndex, matchRow, teamName, splitSuffix, normKey, looseKey } from './web-teammaster.js';
 import { openPrintDialog, printParking, periodText as printPeriod } from './web-print.js';
 import { openOutlineEditor, openOutlineDialog, openPresetList, defaultOutline } from './web-outline.js';
-import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, agendaList, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts, periodLabel } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, store, poller, run, copyText, resizeImage, toHHMM, fromHHMM, formatDate, todayStr, nowMin, formatUpdated, icon, resizeBanner, MANUALS, manualLink, markFetched, refreshButton, cleanScore, headActions, headHelp, resizePhoto, lineButton, lineShareUrl, stateBadge, sortByState, tourCard, agendaList, mapUrl, venueAddressOf, catBadges, ageColor, nameCounts, periodLabel } from './web-ui.js';
 import { openReportLink } from './web-report.js';
 import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } from './web-closing.js';
 import { eventsPanel, openEventEditor } from './web-events.js';
@@ -569,6 +569,7 @@ function adminHeader(title, navigate, back, status) {
     status ? stateBadge(status, true) : null,
     h('span', { class: 'spacer' }),
     ME ? h('span', { class: `me-chip${OP_MODE ? ' op-mode' : ''}`, title: `ログインID：${ME.login_id}` }, OP_MODE ? '運営者モード' : ME.role === 'super' ? SUPER() : isOp() ? '大会運営者' : ME.region || '地域管理者', h('small', null, ME.id === 'root' ? `ID：${ME.login_id}` : ME.name)) : null,
+    headHelp(),
     ...headActions([
       canOpMode() ? (OP_MODE ? { label: '管理者モードに戻る', cls: 'btn btn-sm btn-primary', onClick: () => setOpMode(false) }
         : { label: '運営者モードへ', onClick: () => setOpMode(true) }) : null,
@@ -1442,8 +1443,10 @@ async function listView(root, navigate) {
       // 販売用のシステム管理者：大会は作らない。登録状況を上に出す
       salesSuper ? opsBox : null,
       h('div', { class: 'row' }, h('h2', { style: { fontSize: '1.3rem' } }, salesSuper ? '大会一覧（すべての団体）' : isSuperUser() || isViewer() ? '大会一覧（すべての地域）' : '大会一覧'), h('span', { class: 'spacer' }),
-        isSuperUser() ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => downloadBackup('/api/admin/backup', `INFINEX_全データ_backup_${stampNow()}.json`) }, '全データのバックアップ') : null,
-        isViewer() || salesSuper ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openRestore(navigate) }, 'バックアップから復元'),
+        // たまにしか使わないバックアップは折りたたむ（［大会を作成］を迷わず押せるように）
+        isViewer() || (salesSuper && !isSuperUser()) ? null : h('details', { class: 'more-fold' }, h('summary', { class: 'btn btn-sm' }, 'バックアップ・復元'), h('div', { class: 'more-pop' },
+          isSuperUser() ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => downloadBackup('/api/admin/backup', `INFINEX_全データ_backup_${stampNow()}.json`) }, '全データのバックアップ') : null,
+          salesSuper ? null : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openRestore(navigate) }, 'バックアップから復元'))),
         isViewer() ? h('span', { class: 'tag' }, '👁 閲覧専用') : salesSuper ? null : h('button', { class: 'btn btn-primary', type: 'button', onclick: createDialog }, '＋ 大会を作成')),
       PLAN ? h('div', { class: `plan-bar p-${PLAN.key}` },
         h('strong', null, PLAN.label),
@@ -1624,14 +1627,17 @@ async function tournamentView(root, id, navigate) {
         h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('results') }, '結果を入力'),
         h('button', { class: 'btn', type: 'button', onclick: () => go('schedule') }, '日程・入れ替え'),
         h('button', { class: 'btn', type: 'button', onclick: () => openRetime(cat) }, '時間の調整'),
-        simple() ? null : h('button', { class: 'btn btn-accent', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
-        h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
-        // 写真販売用の書き出しはINFINITY版だけ（販売版には出さない）
-        SALES ? null : h('button', { class: 'btn', type: 'button', title: '写真販売サイト（MUGEN PHOTO）で読み込むファイルを作ります', onclick: () => exportForPhoto(t) }, '写真販売用に書き出す'),
         isViewer() ? null : h('button', { class: 'btn btn-line', type: 'button', onclick: () => openTemplates({ ...t, notices: data.notices }, { cats: data.categories, outline: (t.settings || {}).outline, readOnly: ro(), onNotice: ro() ? null : (text) => noticeFromText(t, text) }) }, 'LINEで送る文'),
         t.status === 'draft' ? null : h('a', { class: 'btn', href: `/t/${t.slug}`, target: '_blank', rel: 'noopener', title: '保護者が見ている画面を別のタブで開きます' }, '保護者の画面を見る'),
-        ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
-        ro() ? null : h('button', { class: 'btn btn-danger', type: 'button', onclick: () => openWithdraw(t, cat) }, '棄権・キャンセル')),
+        // SNS画像・PDFはすぐ上の帯にもある。たまに使うものと合わせて折りたたむ
+        h('details', { class: 'more-fold', open: st.dashMore, ontoggle: (e) => { st.dashMore = e.target.open; } }, h('summary', { class: 'btn' }, ro() ? 'そのほか' : '棄権・チームの入れ替えなど'), h('div', { class: 'more-pop' },
+          ro() ? null : h('button', { class: 'btn btn-danger', type: 'button', onclick: () => openWithdraw(t, cat) }, '棄権・キャンセル'),
+          ro() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSwap(cat) }, 'チームを入れ替える'),
+          simple() ? null : h('button', { class: 'btn', type: 'button', onclick: () => openSnsChooser(t, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
+          h('button', { class: 'btn', type: 'button', onclick: () => openPrintDialog(t, data.categories, cat.id) }, 'PDFで出力'),
+          // 写真販売用の書き出しはINFINITY版だけ（販売版には出さない）
+          SALES ? null : h('button', { class: 'btn', type: 'button', title: '写真販売サイト（MUGEN PHOTO）で読み込むファイルを作ります', onclick: () => exportForPhoto(t) }, '写真販売用に書き出す')))),
+      statsStrip(t),
       h('div', { class: 'dash-grid' },
         t.status === 'live' ? card(`結果の報告待ち（${late.length}試合）`,
           late.length ? [
@@ -1711,6 +1717,9 @@ async function tournamentView(root, id, navigate) {
       card('時刻を変えた試合', String(delay), null));
   }
 
+  // ロックの案内：ロックに関係する画面（設定・チーム・組み分け）でだけ、タブのすぐ下に出す。閲覧専用・共有・解除中は、どの画面でも上に出す
+  function lockHere() { return isViewer() || !!(data && data.tournament.readonly) || !!st.unlocked || !data.categories.length; }
+
   // いま操作している大会：大会名を省略せずに大きく出す（似た名前の大会を取り違えて変更しないように）
   function currentBanner(t) {
     return h('section', { class: 'tv-current no-print', style: `--cat:${ageColor((data.categories[0] || {}).name || '', 0)}` },
@@ -1732,14 +1741,17 @@ async function tournamentView(root, id, navigate) {
         h('div', { class: 'admin-layout split' },
           foldAside(isOp() ? h('aside', { class: 'no-print' }, opPanel(t, cat), sharePanel(t), simple() ? null : lostPanel()) : h('aside', { class: 'no-print' }, readOnly(infoPanel(t)), statusPanel(t), modePanel(t), readOnly(refereePanel(t, cat)), sharePanel(t), isSuperUser() ? regionSharePanel(t) : null, outlinePanel(t), simple() ? null : readOnly(lostPanel()), readOnly(parkingPanel(t)), readOnly(sponsorPanel()), backupPanel(t))),
           h('div', null,
-            statsStrip(t),
-            h('div', { class: 'row no-print' },
+            // 数字のまとめはダッシュボードに出す（ほかのタブでは、開いた作業をすぐ見えるようにする）。カテゴリが1つのときは切り替えを出さない
+            data.categories.length === 1 && oneCategory() ? null : h('div', { class: 'row no-print' },
               h('div', { class: 'chips', style: { flex: 1 } },
                 data.categories.map((c, i) => h('button', { class: 'chip-btn cat-chip', type: 'button', 'aria-pressed': String(c.id === st.catId), style: `--cat:${ageColor(c.name, i)}`,
                   onclick: () => switchCategory(c) }, h('i', { class: 'cat-dot' }), c.name, h('small', null, `${c.teams.length}チーム`)))),
               isOp() || (oneCategory() && data.categories.length) ? null : h('button', { class: 'btn btn-sm', type: 'button', disabled: isLocked(), onclick: addCategory }, '＋ カテゴリを追加')),
-            isOp() ? null : lockBanner(t),
+            isOp() || !lockHere() ? null : lockBanner(t),
             cat ? categoryView(t, cat, editable) : h('div', { class: 'panel empty', style: { marginTop: '12px' } }, 'カテゴリ（U7〜U12）を追加すると、チーム登録と日程作成ができます。')))));
+    // スマホ：横に並んだタブの、いま選んでいるものが見える位置まで動かす
+    const bar = root.querySelector('.cat-tabs'), cur = bar && bar.querySelector('[aria-pressed="true"]');
+    if (cur) bar.scrollLeft = cur.offsetLeft - bar.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2;
   }
 
   // ----- バックアップ（この大会をファイルに保存） -----
@@ -2215,7 +2227,7 @@ async function tournamentView(root, id, navigate) {
     const idx = data.categories.findIndex((c) => c.id === cat.id);
     const FORMAT = { league: 'リーグ戦', knockout: 'トーナメント', league_knockout: 'リーグ戦＋トーナメント' };
     const markDirty = () => { if (st.sub === 'settings') st.dirty = cat.id; };
-    return h('div', { class: 'cat-scope', style: `--cat:${ageColor(cat.name, idx)}` },
+    return h('div', { class: `cat-scope${data.categories.length === 1 ? ' one-cat' : ''}`, style: `--cat:${ageColor(cat.name, idx)}` },
       h('div', { class: 'cat-bar no-print' },
         h('div', { class: 'cat-bar-head' },
           h('span', { class: 'cat-bar-name' }, cat.name),
@@ -2225,12 +2237,13 @@ async function tournamentView(root, id, navigate) {
           refreshInline(),
           simple() ? null : h('button', { class: 'btn btn-sm btn-accent', type: 'button', onclick: () => openSnsChooser(data.tournament, data.categories, cat.id, { canPhoto: !isOp() }) }, 'SNS画像'),
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openPrintDialog(data.tournament, data.categories, cat.id) }, icon('share'), 'PDFで出力')),
-        h('div', { class: 'chips' }, subs.map(([k, label]) =>
+        h('div', { class: 'chips cat-tabs' }, subs.map(([k, label]) =>
           h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(st.sub === k), onclick: async () => {
             if (k === st.sub || !(await leaveSettings())) return;
             st.sub = k; store.set(`a:${id}:sub`, k); st.moveSel = null; render();
           } },
             label, k === 'results' && pending ? h('span', { class: 'tag alert', style: { marginLeft: '6px' } }, pending) : null)))),
+      !isOp() && !lockHere() && ['settings', 'teams', 'schedule'].includes(st.sub) ? lockBanner(t) : null,
       h('div', { style: { marginTop: '8px' }, oninput: markDirty, onchange: markDirty },
         st.sub === 'settings' && isLocked() && !ro() ? h('div', { class: 'row', style: { justifyContent: 'flex-end', marginBottom: '8px' } },
           h('button', { class: 'btn btn-sm', type: 'button', onclick: () => applyTemplate(null, null) }, 'テンプレートの管理（公開・名前変更・削除）')) : null,
@@ -3288,7 +3301,7 @@ async function tournamentView(root, id, navigate) {
             m.time_changed ? h('span', { class: 'tag changed' }, '時間変更') : null,
             m.corrected ? h('span', { class: 'tag' }, '修正済み') : null,
             m.ref_conflict ? h('span', { class: 'tag alert' }, '予選結果の変更で対戦チームが変わっています。結果を見直してください') : null),
-          h('div', { class: 'rs' },
+          h('div', { class: 'rs rs-score' },
             h('strong', { class: 'rn', style: { textAlign: 'right', color: home.placeholder ? 'var(--ink-2)' : null } }, refBadge(cat, m, 'home'), home.text),
             numIn('home_score', '', `${home.text}の得点`), h('span', null, '-'), numIn('away_score', '', `${away.text}の得点`),
             h('strong', { class: 'rn', style: { color: away.placeholder ? 'var(--ink-2)' : null } }, away.text, refBadge(cat, m, 'away'))),

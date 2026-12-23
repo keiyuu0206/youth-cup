@@ -27,7 +27,8 @@ function cardView(c, open = false) {
     c.notes.map((n) => h('p', { class: 'help-note' }, n)));
 }
 
-function openHelp() {
+export async function openHelp() {
+  if (!suggest) { try { suggest = await api('GET', '/api/help/suggest'); } catch { /* 候補なしで開く */ } }
   const input = h('textarea', { class: 'help-input', rows: 2, maxlength: 200, placeholder: '例：雨で試合を30分遅らせたい／表彰の前に3位を確かめたい' });
   const out = h('div', { class: 'help-out', 'aria-live': 'polite' });
   const ask = async (q) => {

@@ -152,7 +152,9 @@ export async function viewer(root, slug, opts = {}) {
 
     const body = h('main');
     const sponsors = t.sponsors || [];
-    const content = h('div', { class: `wrap${st.tab === 'bracket' ? ' wrap-bracket' : ''}` }, open ? null : noticeBox(t), seg, lostBar(t), sponsorTop(sponsors), body,
+    const content = h('div', { class: `wrap${st.tab === 'bracket' ? ' wrap-bracket' : ''}` }, // お知らせ・忘れ物：全文は「試合」に出す。ほかのタブでは同じ内容を繰り返さず、1行の入口だけにする
+      st.tab === 'schedule' ? [open ? null : noticeBox(t), seg, lostBar(t)] : [seg, h('div', { class: 'mini-bars' }, open ? null : noticeBox(t, { compact: true }),
+        (t.lost || []).length ? h('button', { class: 'mini-bar', type: 'button', onclick: () => openLost(t) }, icon('bag'), `忘れ物 ${t.lost.length}件`, icon('chevron', 'mini-go')) : null)], sponsorTop(sponsors), body,
       sponsorAll(sponsors),
       h('div', { class: 'share-row' },
         h('button', { class: 'btn', type: 'button', onclick: () => snsMode(t, cat, ctx) }, icon('share'), 'SNSに投稿する画像'),
@@ -301,10 +303,10 @@ function dateRange(t, categories) {
 function lostBar(t) {
   const list = t.lost || [];
   if (!list.length) return null;
-  const text = list.map((x) => x.note.replace(/\s+/g, ' ')).join('　／　');
+  const text = list[0].note.replace(/\s+/g, ' ');
   return h('button', { class: 'lost-bar', type: 'button', onclick: () => openLost(t), 'aria-label': `忘れ物のお知らせ ${list.length}件。押すと詳しく見られます` },
-    h('span', { class: 'lost-bar-label' }, icon('bell'), '忘れ物'),
-    h('span', { class: 'lost-bar-track' }, h('span', { class: 'lost-bar-text' }, `${text}　　　${text}`)),
+    h('span', { class: 'lost-bar-label' }, icon('bag'), `忘れ物 ${list.length}件`),
+    h('span', { class: 'lost-bar-one' }, text),
     h('span', { class: 'lost-bar-more' }, '見る'));
 }
 

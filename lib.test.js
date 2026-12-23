@@ -666,3 +666,16 @@ test('ナレッジ：よくある聞き方で正しい説明が先頭に来る',
   assert.equal(top('パスワードを忘れた', 'infinity'), 'login-infinity');
   assert.ok(!searchKB('有料プラン', { edition: 'infinity' }).some((c) => c.ed === 'sales'), 'INFINITY版に販売版の説明が出ない');
 });
+
+// 2026-12-23：画面の見直しで見つけた不具合の再発防止
+test('保護者の画面の絞り込みが、審判の説明に押されて消えない', () => {
+  const css = readFileSync(new URL('./app.css', import.meta.url), 'utf8');
+  assert.match(css, /\.toolbar \{ flex-wrap: wrap; \}/);
+});
+test('画面を整理しても、入口のボタンが残っている', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const score = read('./web-score.js'), adm = read('./web-admin.js');
+  for (const k of ["k: 'fees'", "k: 'lost'", "k: 'sns'", '時間の調整（遅れ・雨天）', '棄権・キャンセルを登録', 'LINEで送る文を開く']) assert.ok(score.includes(k), k);
+  for (const k of ["'棄権・キャンセル'", "'チームを入れ替える'", "'写真販売用に書き出す'", "'全データのバックアップ'", "'バックアップから復元'", "'ロックを一時解除'"]) assert.ok(adm.includes(k), k);
+  assert.match(adm, /function lockHere\(\)/); // const にすると、開いた直後の描画で「初期化の前」のエラーになる
+});

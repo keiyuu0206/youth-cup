@@ -147,7 +147,7 @@ export function eventsPanel(t, cat, reload, { canEdit = true } = {}) {
     h('div', { class: 'panel-head' }, h('h2', null, 'エキシビジョン・トレーニングマッチ'), h('span', { class: 'spacer' }),
       canEdit ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openEventEditor(t, cat, null, 'ex', reload) }, '＋ エキシビジョン・余興') : null,
       canEdit ? h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openEventEditor(t, cat, null, 'tm', reload) }, '＋ トレーニングマッチ') : null),
-    h('p', { class: 'muted small', style: { marginTop: 0 } }, 'エキシビジョン・余興は、決めた時間とコートを試合以外に使う枠です。トレーニングマッチは、空いているコートで行う練習試合です。どちらも順位には入らず、保護者の画面の日程とPDFに出ます。', canEdit && cat.matches.length ? 'パソコンの［組み分け・日程］の表では、空いた枠の［＋ TM］からも入れられます。' : ''),
+    h('details', { class: 'hint-fold' }, h('summary', null, '使い方'), h('p', { class: 'muted small' }, 'エキシビジョン・余興は、決めた時間とコートを試合以外に使う枠です。トレーニングマッチは、空いているコートで行う練習試合です。どちらも順位には入らず、保護者の画面の日程とPDFに出ます。', canEdit && cat.matches.length ? 'パソコンの［組み分け・日程］の表では、空いた枠の［＋ TM］からも入れられます。' : '')),
     list.length ? h('div', { class: 'ev-list' }, list.map((ev) => h('div', { class: 'ev-item' },
       h('div', { class: 'ev-when' }, days > 1 ? h('small', null, dayLabel(cat, ev.day, t, true)) : null, h('b', null, evTime(ev)), h('span', null, evCourts(cfg, ev)), evGap(ev) ? h('small', { class: 'muted' }, evGap(ev)) : null),
       h('div', { class: 'ev-what' }, h('span', { class: `flag ${ev.kind === 'tm' ? 'flag-tm' : 'flag-ex'}` }, ev.kind === 'tm' ? 'TM' : 'エキシビジョン'),

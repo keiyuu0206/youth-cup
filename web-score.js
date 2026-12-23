@@ -7,7 +7,7 @@ import { awardsCard, closingView, noticesPanel, openTemplates, pickTemplate } fr
 import { eventsPanel } from './web-events.js';
 import { openRetime, openWithdraw, openTmOpponent, teamReportPanel } from './web-ops.js';
 import { openMatchPoster, openResultPoster, openStandingsPoster, openLogoPoster, openBracketPoster } from './web-poster.js';
-import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, agendaList, stateBadge, catBadges, ageColor, nameCounts } from './web-ui.js';
+import { h, mount, modal, confirmDialog, toast, run, markFetched, refreshButton, toHHMM, formatDate, sheet, store, formatUpdated, MANUALS, resizeImage, resizeBanner, headActions, resizePhoto, lineButton, sortByState, tourCard, agendaList, stateBadge, catBadges, ageColor, nameCounts, headHelp, icon } from './web-ui.js';
 import { teamMap, codeMap, sideInfo, courtName, dayOf, dayTotal, dayLabel, absMin, crest, refBadge, setRefereeMode, isRankLeague, dayDate, matchLengthFor, standingsView, bracketView, finishedTeamsView, tmSide } from './web-views.js';
 
 const STATUS = { published: '公開中', live: '開催中', finished: '終了' };
@@ -16,11 +16,14 @@ export async function scoreApp(root, me) {
   const st = { tid: store.get('score:tid'), catId: null, tab: 'all', data: null, rev: null, stop: null, filter: 'all', court: 'all' };
   const isOp = me.role === 'operator'; // 大会運営者
 
-  const header = () => h('header', { class: 'site-head sc-head' }, h('div', { class: 'wrap' },
+  // ［更新］と［？］は上の帯に置く（右下に浮かせると、試合ごとの［入力］ボタンに重なるため）
+  const header = (refreshable = false) => h('header', { class: 'site-head sc-head' }, h('div', { class: 'wrap' },
     h('div', { class: 'sc-who' }, h('strong', null, isOp ? '大会運営' : 'スコア登録'), h('small', null, me.realRole
       ? `${me.name}（運営者モード・${me.realRole === 'super' ? '全体管理者' : '地域管理者'}）`
       : `${me.name}（${isOp ? '大会運営者' : 'スコア管理者'}・${me.region || me.parentName || ''}）`)),
     h('span', { class: 'spacer' }),
+    refreshable ? (() => { const b = refreshButton(async () => { const r = await refresh(); return r === 'quiet' ? true : r; }); b.classList.remove('refresh-fab'); b.classList.add('head-refresh'); return b; })() : null,
+    headHelp(),
     ...headActions([
       st.data && st.data.tournament.status !== 'draft' ? { label: '保護者の画面を見る', cls: 'sc-mini', href: `/t/${st.data.tournament.slug}` } : null,
       me.realRole ? { label: '管理者モードに戻る', cls: 'sc-mini', onClick: () => { store.set('admin:opMode', false); location.href = '/admin'; } } : null,
@@ -95,9 +98,14 @@ export async function scoreApp(root, me) {
   function draw() {
     const { tournament: t, categories } = st.data;
     const cat = categories.find((c) => c.id === st.catId);
+    const MORE = isOp && t.mode !== 'simple' ? [
+      { k: 'fees', label: '参加費', desc: '受け取りの記録と、領収書の発行' },
+      { k: 'lost', label: '忘れ物', desc: '写真と場所を登録して、保護者の画面に出す', n: (t.lost || []).length },
+      { k: 'sns', label: 'SNS画像', desc: '試合結果・順位表・トーナメント表などの画像を作る' }] : [];
+    if (st.tab === 'more' && !MORE.length) st.tab = 'all';
     const pendAll = pendingCount();
     const pendN = cat ? cat.matches.filter((m) => m.status === 'provisional').length : 0;
-    mount(root, header(), h('main', { class: 'wrap sc-main' },
+    mount(root, header(true), h('main', { class: 'wrap sc-main' },
       h('div', { class: 'sc-thead' },
         h('div', null, catBadges(categories, { size: 'md', fallbackName: t.name }), h('strong', null, t.name), h('span', { class: 'sc-state' }, stateBadge(t.status))),
         h('div', { class: 'sc-thead-btns' },
@@ -113,18 +121,25 @@ export async function scoreApp(root, me) {
           isOp ? ['ops', st.data.trPending ? `運営（${st.data.trPending}）` : '運営'] : null,
           ['standings', '順位'],
           isOp ? ['closing', '閉会'] : null,
-          isOp && t.mode !== 'simple' ? ['fees', '参加費'] : null,
-          isOp && t.mode !== 'simple' ? ['lost', '忘れ物', (t.lost || []).length] : null, isOp && t.mode !== 'simple' ? ['sns', 'SNS'] : null].filter(Boolean).map(([k, l, n]) =>
-          h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === k), 'aria-label': n ? `${l}（${n}件）` : null, onclick: () => { st.tab = k; draw(); } }, l, n ? h('span', { class: 'tab-n' }, n) : null))),
+          // 参加費・忘れ物・SNS画像は、使う回数が少ないので［その他］にまとめる（下の切り替えを迷わない数にする）
+          MORE.length ? ['more', 'その他', (t.lost || []).length] : null].filter(Boolean).map(([k, l, n]) =>
+          h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.tab === k || (k === 'more' && MORE.some((x) => x.k === st.tab))), 'aria-label': n ? `${l}（忘れ物${n}件）` : null,
+            onclick: () => { const moved = st.tab !== k; st.tab = k; draw(); if (moved) window.scrollTo(0, 0); } }, icon(TAB_ICON[k]), h('span', null, l), n ? h('span', { class: 'tab-n' }, n) : null))),
+      MORE.some((x) => x.k === st.tab) ? h('div', { class: 'chips sc-subtabs' }, MORE.map((x) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(st.tab === x.k), onclick: () => { st.tab = x.k; draw(); } }, x.label, x.n ? `（${x.n}）` : ''))) : null,
       !cat ? h('p', { class: 'empty' }, 'カテゴリがありません')
         : st.tab === 'pending' && pendN ? pendingView(t, cat)
           : st.tab === 'standings' ? rankTab(t, cat)
           : st.tab === 'ops' && isOp ? opsView(t, cat)
           : st.tab === 'closing' && isOp ? closingTab(t, cat)
+          : st.tab === 'more' ? h('div', { class: 'stack' }, MORE.map((x) => opItem(x.n ? `${x.label}（${x.n}件）` : x.label, x.desc, () => { st.tab = x.k; draw(); })))
           : st.tab === 'fees' && isOp && t.mode !== 'simple' ? feeTab(t) : st.tab === 'lost' && isOp && t.mode !== 'simple' ? lostView(t) : st.tab === 'sns' && isOp && t.mode !== 'simple' ? snsView(t, cat) : allView(t, cat),
-      h('p', { class: 'sc-foot muted small' }, pendAll ? `この大会の承認待ち：全${pendAll}件` : '最新の情報は、右下の「更新」を押すと表示されます'),
-      refreshButton(async () => { const r = await refresh(); return r === 'quiet' ? true : r; })));
+      h('p', { class: 'sc-foot muted small' }, pendAll ? `この大会の承認待ち：全${pendAll}件` : '最新の情報は、上の［更新］を押すと表示されます')));
   }
+
+  const TAB_ICON = { pending: 'bell', all: 'ball', ops: 'clock', standings: 'list', closing: 'medal', more: 'more' };
+  // 押すと何ができるかを、ボタンの中に小さく書いた大きなボタン（運営・その他）
+  const opItem = (title, desc, onclick, cls = '') => h('button', { class: `op-item ${cls}`, type: 'button', onclick },
+    h('span', null, h('strong', null, title), h('small', null, desc)), icon('chevron', 'op-go'));
 
   // 長いチーム名は文字を小さくして1行に収める（とても長いときだけ2行）
   const fitName = (txt) => { const w = [...String(txt)].reduce((a, ch) => a + (/[ -~]/.test(ch) ? 0.6 : 1), 0); return h('span', { style: w > 7 ? { fontSize: `${Math.max(0.72, 1.05 * 7 / w).toFixed(2)}rem` } : null }, txt); };
@@ -285,10 +300,11 @@ export async function scoreApp(root, me) {
     const pendTop = !!st.data.trPending;
     return h('div', { class: 'stack' },
       pendTop ? tr : null,
-      h('button', { class: 'btn btn-primary btn-block sc-ok', type: 'button', onclick: () => withAdminData(t, cat, (at, ac) => openRetime(at, ac, afterOps)) }, '時間の調整（遅れ・雨天）'),
-      h('p', { class: 'muted small', style: { margin: 0 } }, 'まとめてずらす／選んだ試合だけずらす／試合時間を変えて組み直す、ができます。直前の調整を元に戻すのもここからです。'),
-      h('button', { class: 'btn btn-danger btn-block sc-ok', type: 'button', onclick: () => withAdminData(t, cat, (at, ac) => openWithdraw(at, ac, afterOps)) }, '棄権・キャンセルを登録'),
-      h('p', { class: 'muted small', style: { margin: 0 } }, '当日のキャンセルやリタイアの連絡を受けたら、ここから登録します。そのチームの残りの試合が、相手の不戦勝になります。'),
+      // よく使う順。説明はボタンの中に入れて、画面を短くする
+      h('div', { class: 'op-list' },
+        opItem('時間の調整（遅れ・雨天）', 'まとめてずらす・選んだ試合だけずらす・組み直す・元に戻す', () => withAdminData(t, cat, (at, ac) => openRetime(at, ac, afterOps)), 'is-main'),
+        opItem('LINEで送る文を開く', '会場でのお願い・結果の報告方法・レギュレーション', () => openTemplates(t, { cats: st.data.categories, outline: t.outline, onNotice: (text) => noticeFromText(t, text) }), 'is-line'),
+        opItem('棄権・キャンセルを登録', 'そのチームの残りの試合が、相手の不戦勝になります', () => withAdminData(t, cat, (at, ac) => openWithdraw(at, ac, afterOps)), 'is-danger')),
       eventsPanel(t, cat, afterOps),
       wd.length ? h('section', { class: 'panel' },
         h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, '棄権したチーム'),
@@ -309,9 +325,6 @@ export async function scoreApp(root, me) {
             h('span', null, h('small', { class: 'muted' }, when(t, cat, m)), h('br'), `${nm(m, real)} vs ${opp || '（相手は当日調整）'}`),
             h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openTmOpponent(st.data.categories, cat, m, nm(m, real), opp, afterOps) }, opp ? '相手を変更' : '相手を登録'));
         })) : null,
-      h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'LINEで送る文'),
-        h('p', { class: 'muted small', style: { margin: '0 0 8px' } }, '大会要項から「会場でのお願い」「結果の報告方法」「レギュレーション」の文を作り、ボタン1つでLINEに送れます。'),
-        h('button', { class: 'btn btn-line btn-block', type: 'button', onclick: () => openTemplates(t, { cats: st.data.categories, outline: t.outline, onNotice: (text) => noticeFromText(t, text) }) }, 'LINEで送る文を開く')),
       h('section', { class: 'panel' }, h('h2', { style: { margin: '0 0 8px', fontSize: '1rem' } }, 'お知らせ（保護者の画面のいちばん上）'),
         noticesPanel(t, t.notices, reload, { pickTemplate: (cb) => pickTemplate(t, cb, { cats: st.data.categories, outline: t.outline }) })),
       pendTop ? null : tr);

@@ -346,11 +346,12 @@ export async function pickTemplate(t, cb, { cats = [], outline = null } = {}) {
 // ======================================================================
 // 保護者・コーチの画面：お知らせ（いちばん上）
 // ======================================================================
-export function noticeBox(t) {
+export function noticeBox(t, { compact = false } = {}) {
   const list = (t.notices || []).filter((n) => n.status !== 'off');
   if (!list.length) return null;
   const open = () => sheet({ title: 'お知らせ', content: h('div', { class: 'nb-full' }, list.map((n) => h('article', { class: 'nb-item' },
     h('p', null, n.text), n.img ? h('img', { src: n.img, alt: '', loading: 'lazy' }) : null))) });
+  if (compact) return h('button', { class: 'mini-bar is-notice', type: 'button', onclick: open }, icon('bell'), `お知らせ ${list.length}件`, icon('chevron', 'mini-go'));
   return h('section', { class: 'nb' },
     h('div', { class: 'nb-h' }, h('span', { class: 'nb-label' }, icon('bell'), 'お知らせ'), h('button', { class: 'nb-more', type: 'button', onclick: open }, list.some((n) => n.img) ? '全文と画像を見る' : '全文を見る')),
     h('ul', { class: 'nb-list', onclick: open }, list.slice(0, 4).map((n) => h('li', null, n.text.split('\n')[0]))),

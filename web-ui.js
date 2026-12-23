@@ -209,6 +209,7 @@ const ICONS = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
   star: '<path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z" fill="currentColor"/>',
   share: '<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12.5v6a2.5 2.5 0 0 0 2.5 2.5h9a2.5 2.5 0 0 0 2.5-2.5v-6"/>',
+  more: '<circle cx="5.5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   chevron: '<path d="M9.5 6l6 6-6 6"/>',
   bag: '<path d="M5.5 8h13l-1 12.5h-11z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
@@ -361,6 +362,10 @@ export function cleanScore(v) {
 
 // ===== 上部のボタン：パソコンでは横に並べ、スマホでは［メニュー］1つにまとめる =====
 // actions：[{ label, onClick } または { label, href }]、who：メニューの上に出す「ログイン中の人」
+// 上の帯の［？］（スマホ用）。右下に浮かせると［入力］などのボタンに重なるため、帯の中に置く。押すと「使い方を聞く」を開く
+export const headHelp = () => h('button', { class: 'btn btn-sm head-help no-print', type: 'button', 'aria-label': '使い方を聞く', title: '使い方を聞く',
+  onclick: () => import('./web-help.js').then((m) => m.openHelp()).catch(() => toast('開けませんでした。通信状況を確認してください', true)) }, '?');
+
 export function headActions(actions, who) {
   const list = actions.filter(Boolean);
   const mk = (a, cls) => a.href
@@ -375,7 +380,7 @@ export function headActions(actions, who) {
   return [
     h('span', { class: 'head-actions' }, list.map((a) => mk(a, a.cls || 'btn btn-sm'))),
     h('button', { class: 'btn btn-sm head-menu-btn', type: 'button', 'aria-label': 'メニューを開く', onclick: open },
-      h('span', { 'aria-hidden': 'true', style: { fontSize: '1.05em', lineHeight: 1 } }, '☰'), 'メニュー'),
+      h('span', { 'aria-hidden': 'true', style: { fontSize: '1.05em', lineHeight: 1 } }, '☰'), h('span', { class: 'head-menu-l' }, 'メニュー')),
   ];
 }
 
